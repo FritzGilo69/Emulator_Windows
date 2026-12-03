@@ -199,6 +199,13 @@ function Get-ActiveTrackedProcessIds([int[]]$Ids) {
 function Request-TrackedProcessShutdown([int[]]$Ids) {
     foreach ($id in @($Ids | Select-Object -Unique)) {
         try {
+            $current = Get-CimInstance -ClassName Win32_Process -Filter "ProcessId = $([int]$id)" -ErrorAction Stop
+            $currentTicks = if ($current) { Get-CimProcessStartTicks $current } else { $null }
+            $knownTicks = $script:trackedProcessStartTicks[[int]$id]
+            if (-not $current -or $null -eq $currentTicks -or $null -eq $knownTicks -or $currentTicks -ne $knownTicks) {
+                Write-Verbose "Skipping graceful close for PID ${id}: process identity changed or process exited."
+                continue
+            }
             $trackedProcess = Get-Process -Id $id -ErrorAction Stop
             if (-not $trackedProcess.HasExited -and $trackedProcess.MainWindowHandle -ne 0) {
                 $null = $trackedProcess.CloseMainWindow()
