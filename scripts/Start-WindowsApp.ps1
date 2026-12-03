@@ -8,6 +8,8 @@ param(
 
     [switch]$IncludeSiblingFiles,
 
+    [switch]$EnableNetworking,
+
     [string]$Arguments = '',
 
     [ValidateRange(30, 7200)]
@@ -57,6 +59,7 @@ $config = [ordered]@{
     AppFileName = $appName
     AppRelativePath = $appRelativePath
     IncludeSiblingFiles = [bool]$IncludeSiblingFiles
+    NetworkingEnabled = [bool]$EnableNetworking
     Install = [bool]$Install
     Arguments = $Arguments
     TimeoutSeconds = $TimeoutSeconds
@@ -69,9 +72,10 @@ function ConvertTo-XmlText([string]$Value) {
 }
 $inputXml = ConvertTo-XmlText $inputDir
 $outputXml = ConvertTo-XmlText $outputDir
+$networkSetting = if ($EnableNetworking) { 'Enable' } else { 'Disable' }
 $wsb = @"
 <Configuration>
-  <Networking>Disable</Networking>
+  <Networking>$networkSetting</Networking>
   <ClipboardRedirection>Disable</ClipboardRedirection>
   <PrinterRedirection>Disable</PrinterRedirection>
   <MappedFolders>
@@ -94,6 +98,7 @@ $wsb = @"
 $wsbPath = Join-Path $sessionRoot 'session.wsb'
 Set-Content -LiteralPath $wsbPath -Value $wsb -Encoding UTF8
 
+if ($EnableNetworking) { Write-Warning 'Guest networking is enabled. Only use this for trusted apps and test endpoints.' }
 Write-Host "Starting Windows Sandbox session: $sessionId" -ForegroundColor Cyan
 Write-Host "Artifacts: $sessionRoot"
 Start-Process -FilePath $wsbPath
