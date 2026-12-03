@@ -13,7 +13,6 @@ $exitCode = 1
 $status = 'failed'
 $processId = $null
 $trackedProcessIds = @()
-$processTreeExitCodes = @()
 $launchProcessExitedAtUtc = $null
 $started = Get-Date
 $config = $null
@@ -208,11 +207,9 @@ try {
         }
     }
     if ($process.HasExited) { $launchProcessExitedAtUtc = (Get-Date).ToUniversalTime().ToString('o') }
-    foreach ($trackedId in $trackedProcessIds) {
-        try {
-            $tracked = Get-Process -Id $trackedId -ErrorAction Stop
-            if ($tracked.HasExited) { $processTreeExitCodes += [pscustomobject]@{ ProcessId = $trackedId; ExitCode = $tracked.ExitCode } }
-        } catch {}
+    if ($status -eq 'completed' -and $process.HasExited -and $process.ExitCode -ne 0) {
+        $status = 'nonzero-exit'
+        $exitCode = $process.ExitCode
     }
     if ($scenarioResult -and $scenarioResult.Status -ne 'passed') { $status = 'ui-test-failed'; $exitCode = 2 }
 } catch {
@@ -246,7 +243,6 @@ try {
         ExitCode = $exitCode
         ProcessId = $processId
         TrackedProcessIds = @($trackedProcessIds)
-        ProcessTreeExitCodes = @($processTreeExitCodes)
         LaunchProcessExitedAtUtc = $launchProcessExitedAtUtc
         StartedAtUtc = $started.ToUniversalTime().ToString('o')
         FinishedAtUtc = (Get-Date).ToUniversalTime().ToString('o')
