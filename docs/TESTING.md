@@ -69,3 +69,14 @@ The web runner records failure screenshots, videos, traces, an HTML report, and 
 ## Current verification boundary
 
 The Windows CI workflow has passed PowerShell syntax parsing, TypeScript strict type-checking, and the Playwright smoke test in Chromium, Firefox, and WebKit on its verified run. The CI job does not boot Windows Sandbox, so guest screenshots, UI Automation runtime behavior, and actual MSI/EXE execution still require the manual integration checks above on a supported Windows host. Do not treat the native backend as production-validated until those checks pass.
+
+
+## Screenshot visual regression
+
+Use a checked-in or otherwise controlled known-good PNG as the baseline, then compare a new guest screenshot:
+
+```powershell
+.\scripts\Compare-Screenshots.ps1 -BaselinePath .\baselines\main-window.png -CurrentPath .\artifacts\sessions\SESSION_ID\screenshots\02-final.png -OutputDirectory .\artifacts\visual-regression -PixelThreshold 20 -MaxChangedPixelPercent 1
+```
+
+The comparator requires equal image dimensions, counts pixels whose maximum RGB channel difference exceeds `PixelThreshold`, and writes `visual-diff.json` plus a PNG with changed pixels highlighted in red. Use `-FailOnRegression` in automated gates to return exit code 2 when the changed-pixel percentage exceeds `MaxChangedPixelPercent`. Keep baselines tied to a known app version, display resolution, DPI, and theme. This first version does not mask dynamic regions; stabilize clocks, animation, cursor position, and other volatile UI before interpreting a diff as a regression. CI exercises identical images, a one-pixel change, report generation, and mismatched dimensions.
