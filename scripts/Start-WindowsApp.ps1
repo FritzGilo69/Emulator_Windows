@@ -61,6 +61,8 @@ if ($IncludeSiblingFiles) {
 }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'guest\Run-App.ps1') -Destination (Join-Path $inputDir 'Run-App.ps1')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'guest\Invoke-UiScenario.ps1') -Destination (Join-Path $inputDir 'Invoke-UiScenario.ps1')
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'guest\Invoke-UiScenarioWorker.ps1') -Destination (Join-Path $inputDir 'Invoke-UiScenarioWorker.ps1')
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'guest\Invoke-DesktopCaptureWorker.ps1') -Destination (Join-Path $inputDir 'Invoke-DesktopCaptureWorker.ps1')
 $scenarioFileName = $null
 if ($ScenarioPath) {
     $scenarioSource = (Resolve-Path -LiteralPath $ScenarioPath).Path
