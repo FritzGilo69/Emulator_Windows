@@ -38,7 +38,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\scripts\Start-WindowsApp.ps1 -Path .\samples\YourApp.exe
 ```
 
-The launcher creates a session under `artifacts\sessions\`, generates a `.wsb` configuration, and opens the real Windows Sandbox desktop. Add `-WaitForResult` to keep the host PowerShell session open until the guest publishes its result and print a concise status summary (the host wait limit is the app timeout plus five minutes). Each completed session writes machine-readable results and evidence into its own folder. The guest tracks the launched process and discovered descendants, so an EXE that hands off its UI to a child process is not incorrectly marked complete just because the bootstrap process exits. Each tracked PID is paired with its process creation timestamp and revalidated before waiting, graceful close, or forced termination, reducing the risk of acting on an unrelated process after Windows reuses a PID. The session timeout applies to the tracked process tree; a passing UI scenario requests graceful close for every tracked process with a visible main window, then cleans up remaining tracked processes child-first if needed. Session results record the shutdown action. Generate a searchable local history page with screenshots and links to logs, JSON results, UI snapshots, and application events:
+The launcher creates a session under `artifacts\sessions\`, generates a `.wsb` configuration, and opens the real Windows Sandbox desktop. Add `-WaitForResult` to keep the host PowerShell session open until the guest publishes its result and print a concise status summary (the host wait limit is the app timeout plus five minutes). Each completed session writes machine-readable results and evidence into its own folder. The guest tracks the launched process and discovered descendants, so an EXE that hands off its UI to a child process is not incorrectly marked complete just because the bootstrap process exits. Each tracked PID is paired with its process creation timestamp and revalidated before waiting, graceful close, or forced termination, reducing the risk of acting on an unrelated process after Windows reuses a PID. The configured session timeout is a shared wall-clock deadline for app staging, launch, UI scenario execution, and tracked-process monitoring. UI scenarios run in a separate hidden PowerShell worker on the same interactive guest desktop; if a UI Automation provider call hangs, the guest supervisor terminates that worker at the deadline and records a timeout before cleaning up the tracked app process tree. A passing UI scenario requests graceful close for every tracked process with a visible main window, then cleans up remaining tracked processes child-first if needed. Session results record the shutdown action. Generate a searchable local history page with screenshots and links to logs, JSON results, UI snapshots, and application events:
 
 ```powershell
 .\scripts\Open-SessionViewer.ps1 -Open
@@ -114,6 +114,7 @@ scripts/
   Build-Project.ps1
   guest/Run-App.ps1
   guest/Invoke-UiScenario.ps1
+  guest/Invoke-UiScenarioWorker.ps1
 web/
   playwright.config.ts
   tests/smoke.spec.ts
