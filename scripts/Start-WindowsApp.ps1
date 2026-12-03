@@ -127,7 +127,22 @@ if ($WaitForResult) {
     $resultPath = Join-Path $outputDir 'result.json'
     $waitDeadline = (Get-Date).AddSeconds($TimeoutSeconds + 300)
     Write-Host 'Waiting for the guest to finish and publish result.json...'
+    $statusPath = Join-Path $outputDir 'session-status.json'
+    $lastHeartbeatKey = $null
     while (-not (Test-Path -LiteralPath $resultPath -PathType Leaf) -and (Get-Date) -lt $waitDeadline) {
+        if (Test-Path -LiteralPath $statusPath -PathType Leaf) {
+            try {
+                $heartbeat = Get-Content -LiteralPath $statusPath -Raw | ConvertFrom-Json
+                $processCount = @($heartbeat.ActiveProcessIds).Count
+                $heartbeatKey = '{0}|{1}|{2}' -f $heartbeat.Phase, $processCount, $heartbeat.ElapsedSeconds
+                if ($heartbeatKey -ne $lastHeartbeatKey) {
+                    Write-Host ("Guest: {0} · phase {1} · {2} active process(es) · {3}s elapsed" -f $heartbeat.Status, $heartbeat.Phase, $processCount, $heartbeat.ElapsedSeconds) -ForegroundColor DarkCyan
+                    $lastHeartbeatKey = $heartbeatKey
+                }
+            } catch {
+                Write-Verbose "Session heartbeat is being updated: $($_.Exception.Message)"
+            }
+        }
         Start-Sleep -Seconds $PollIntervalSeconds
     }
 
