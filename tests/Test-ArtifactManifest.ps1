@@ -64,6 +64,26 @@ try {
         Test-ArtifactManifest -Root $appRoot -Manifest $badHash | Out-Null
     }
 
+    $launcherPath = Join-Path $PSScriptRoot '..\scripts\Start-WindowsApp.ps1'
+    $guestPath = Join-Path $PSScriptRoot '..\scripts\guest\Run-App.ps1'
+    $launcher = Get-Content -LiteralPath $launcherPath -Raw
+    $guest = Get-Content -LiteralPath $guestPath -Raw
+    foreach ($required in @(
+        "Import-Module (Join-Path \$PSScriptRoot 'ArtifactManifest.psm1') -Force",
+        "app-manifest.json",
+        'Test-ArtifactManifest -Root \$appInputDir'
+    )) {
+        if (-not $launcher.Contains($required)) { throw "Host launcher does not enforce staging integrity: $required" }
+    }
+    foreach ($required in @(
+        "Import-Module (Join-Path \$inputRoot 'ArtifactManifest.psm1') -Force",
+        'Test-ArtifactManifest -Root \$sourceAppDir',
+        'Test-ArtifactManifest -Root \$guestAppDir',
+        'AppManifestVerified'
+    )) {
+        if (-not $guest.Contains($required)) { throw "Guest runner does not enforce staging integrity: $required" }
+    }
+
     Write-Host 'Application staging manifest checks passed.'
 } finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
