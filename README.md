@@ -29,7 +29,7 @@ Windows Sandbox is available only on supported Windows editions and requires vir
 On a supported Windows 10/11 host:
 
 1. Enable **Windows Sandbox** in Windows Features and reboot if requested.
-2. Open PowerShell in this repository.
+2. Open PowerShell as Administrator in this repository.
 3. Run:
 
 ```powershell
@@ -98,4 +98,4 @@ The design takes inspiration from:
 - [Playwright](https://github.com/microsoft/playwright) — browser automation, cross-browser testing, and trace artifacts.
 - [agent-vm](https://github.com/klang-ai/agent-vm) — Windows guest lifecycle and UI automation patterns.
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for backend trade-offs.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for backend trade-offs and [docs/UPSTREAM-RESEARCH.md](docs/UPSTREAM-RESEARCH.md) for the GitHub project review.
