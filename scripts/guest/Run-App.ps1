@@ -305,12 +305,61 @@ try {
     $launchUiSnapshot = Save-UiAutomationSnapshot 'ui-01-after-launch'
 
     if ($config.ScenarioFileName) {
-        . 'C:\EmulatorInput\Invoke-UiScenario.ps1'
-        $scenarioResult = Invoke-UiScenario -ScenarioPath (Join-Path $inputRoot ([string]$config.ScenarioFileName)) -Deadline $sessionDeadline -ScreenshotAction {
-            param($name)
-            Save-DesktopScreenshot $name
+        # Run UI Automation in a separate PowerShell process. UIA provider calls
+        # can block synchronously; the parent can terminate this worker at the
+        # session deadline even when a provider call never returns.
+        $scenarioPath = Join-Path $inputRoot ([string]$config.ScenarioFileName)
+        $scenarioResultPath = Join-Path $outputDir 'ui-scenario-results.json'
+        $workerConfigPath = Join-Path $outputDir 'ui-scenario-worker-config.json'
+        [ordered]@{
+            ScenarioPath = $scenarioPath
+            ResultPath = $scenarioResultPath
+            ScreenshotDirectory = $screenshotDir
+            DeadlineUtc = $sessionDeadline.ToUniversalTime().ToString('o')
+        } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $workerConfigPath -Encoding UTF8
+
+        $workerScriptPath = Join-Path $PSScriptRoot 'Invoke-UiScenarioWorker.ps1'
+        $powershellPath = Join-Path $PSHOME 'powershell.exe'
+        $workerArguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
+            $workerScriptPath + '" -ConfigPath "' + $workerConfigPath + '"'
+        $worker = Start-Process -FilePath $powershellPath -ArgumentList $workerArguments -WindowStyle Hidden -PassThru
+        $workerTimedOut = $false
+        while (-not $worker.HasExited) {
+            if ((Get-Date) -ge $sessionDeadline) {
+                $workerTimedOut = $true
+                try { $worker.Kill(); $null = $worker.WaitForExit(3000) } catch {
+                    Write-Warning "Could not stop timed-out UI scenario worker: $($_.Exception.Message)"
+                }
+                break
+            }
+            $null = $worker.WaitForExit(100)
         }
-        $scenarioResult | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $outputDir 'ui-scenario-results.json') -Encoding UTF8
+
+        if ($workerTimedOut) {
+            $scenarioResult = [pscustomobject]@{
+                Status = 'timeout'
+                Total = 0
+                Passed = 0
+                Failed = 1
+                Steps = @([pscustomobject]@{
+                    Step = 0; Action = 'worker'; Target = $null; AutomationId = $null
+                    Status = 'failed'; DurationMs = 0
+                    Error = 'Session deadline expired; the isolated UI Automation worker was terminated.'
+                })
+            }
+        } elseif (Test-Path -LiteralPath $scenarioResultPath -PathType Leaf) {
+            $scenarioResult = Get-Content -LiteralPath $scenarioResultPath -Raw | ConvertFrom-Json
+        } else {
+            $scenarioResult = [pscustomobject]@{
+                Status = 'failed'; Total = 0; Passed = 0; Failed = 1
+                Steps = @([pscustomobject]@{
+                    Step = 0; Action = 'worker'; Target = $null; AutomationId = $null
+                    Status = 'failed'; DurationMs = 0
+                    Error = "UI scenario worker exited with code $($worker.ExitCode) without writing a result."
+                })
+            }
+        }
+        $scenarioResult | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $scenarioResultPath -Encoding UTF8
         if ($scenarioResult.Status -eq 'timeout') {
             $status = 'timeout'
             $exitCode = 124
