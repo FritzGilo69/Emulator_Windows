@@ -38,7 +38,13 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\scripts\Start-WindowsApp.ps1 -Path .\samples\YourApp.exe
 ```
 
-The launcher creates a session under `artifacts\sessions\`, generates a `.wsb` configuration, and opens the real Windows Sandbox desktop. The guest copies the supplied app from a read-only host share before launching it. Results are written to the session's output share (`result.json`, `guest-transcript.txt`, `application-events.json`, screenshots, and UI Automation snapshots).
+The launcher creates a session under `artifacts\sessions\`, generates a `.wsb` configuration, and opens the real Windows Sandbox desktop. Each completed session writes machine-readable results and evidence into its own folder. Generate a searchable local history page with screenshots and links to logs, JSON results, UI snapshots, and application events:
+
+```powershell
+.\scripts\Open-SessionViewer.ps1 -Open
+```
+
+The viewer is a static local report generated from the current session folders. Re-run the command after a session finishes to rebuild the report with its latest artifacts. It does not upload session data. The guest copies the supplied app from a read-only host share before launching it. Results are written to the session's output share (`result.json`, `guest-transcript.txt`, `application-events.json`, screenshots, and UI Automation snapshots).
 
 For apps that need companion DLLs, configuration files, or other files from their build output directory, add `-IncludeSiblingFiles` so the complete containing folder is staged into the guest:
 
@@ -123,7 +129,7 @@ samples/                   # user-provided test binaries; ignored by git
 - [x] Capture guest screenshots, UI Automation snapshots, and Windows application crash events.
 - [x] Add structured guest-side UI control actions (click/type/invoke) and richer assertions.
 - [x] Add .NET solution/project and Node project build automation.
-- [ ] Add session history and artifact viewer.
+- [x] Add local session history and artifact viewer.
 - [ ] Add persistent VM backend (Hyper-V / QEMU) for workflows requiring snapshots and long-lived state.
 - [x] Add Windows CI for PowerShell parsing, TypeScript type-checking, and cross-browser smoke tests.
 - [ ] Add Windows Sandbox end-to-end guest tests on a supported self-hosted Windows runner.
