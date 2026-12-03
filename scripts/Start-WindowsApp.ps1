@@ -147,29 +147,34 @@ if ($WaitForResult) {
     }
 
     if (-not (Test-Path -LiteralPath $resultPath -PathType Leaf)) {
-        Write-Warning "No guest result was received before the host wait limit. Check the visible Sandbox window and guest output folder: $outputDir"
-    } else {
-        $guestResult = $null
-        $parseDeadline = (Get-Date).AddSeconds(10)
-        while (-not $guestResult -and (Get-Date) -lt $parseDeadline) {
-            try {
-                $guestResult = Get-Content -LiteralPath $resultPath -Raw | ConvertFrom-Json
-            } catch {
-                Start-Sleep -Milliseconds 500
-            }
+        Write-Error "No guest result was received before the host wait limit. Check the visible Sandbox window and guest output folder: $outputDir"
+        exit 124
+    }
+
+    $guestResult = $null
+    $parseDeadline = (Get-Date).AddSeconds(10)
+    while (-not $guestResult -and (Get-Date) -lt $parseDeadline) {
+        try {
+            $guestResult = Get-Content -LiteralPath $resultPath -Raw | ConvertFrom-Json
+        } catch {
+            Start-Sleep -Milliseconds 500
         }
-        if ($guestResult) {
-            Write-Host ("Guest result: {0} (exit code {1})" -f $guestResult.Status, $guestResult.ExitCode) -ForegroundColor Cyan
-            Write-Host "Result: $resultPath"
-            Write-Host "Transcript: $(Join-Path $outputDir 'guest-transcript.txt')"
-            if ($guestResult.UiScenarioStatus -and $guestResult.UiScenarioStatus -ne 'not-run') {
-                Write-Host ("UI scenario: {0} ({1} passed, {2} failed)" -f $guestResult.UiScenarioStatus, $guestResult.UiScenarioPassed, $guestResult.UiScenarioFailed)
-            }
-            if ($guestResult.Status -ne 'completed') {
-                Write-Warning "Guest session finished with status '$($guestResult.Status)'. Review the session artifacts for diagnostics."
-            }
-        } else {
-            Write-Warning "The guest result file appeared but could not be parsed. Inspect: $resultPath"
-        }
+    }
+    if (-not $guestResult) {
+        Write-Error "The guest result file appeared but could not be parsed. Inspect: $resultPath"
+        exit 1
+    }
+
+    Write-Host ("Guest result: {0} (exit code {1})" -f $guestResult.Status, $guestResult.ExitCode) -ForegroundColor Cyan
+    Write-Host "Result: $resultPath"
+    Write-Host "Transcript: $(Join-Path $outputDir 'guest-transcript.txt')"
+    if ($guestResult.UiScenarioStatus -and $guestResult.UiScenarioStatus -ne 'not-run') {
+        Write-Host ("UI scenario: {0} ({1} passed, {2} failed)" -f $guestResult.UiScenarioStatus, $guestResult.UiScenarioPassed, $guestResult.UiScenarioFailed)
+    }
+    if ($guestResult.Status -ne 'completed' -or [int]$guestResult.ExitCode -ne 0) {
+        Write-Error "Guest session finished with status '$($guestResult.Status)' and exit code $($guestResult.ExitCode). Review the session artifacts."
+        $guestExitCode = [int]$guestResult.ExitCode
+        if ($guestExitCode -eq 0) { $guestExitCode = 1 }
+        exit $guestExitCode
     }
 }
