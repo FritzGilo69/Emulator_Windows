@@ -11,11 +11,6 @@ if (-not (Test-Path -LiteralPath $resolvedRoot -PathType Container)) {
 }
 $indexPath = Join-Path $resolvedRoot 'index.html'
 
-function ConvertTo-HtmlText([AllowNull()][object]$Value) {
-    if ($null -eq $Value) { return '' }
-    return [System.Net.WebUtility]::HtmlEncode([string]$Value)
-}
-
 $sessions = @()
 foreach ($sessionDir in (Get-ChildItem -LiteralPath $resolvedRoot -Directory | Sort-Object LastWriteTime -Descending)) {
     $resultFile = Join-Path $sessionDir.FullName 'output\result.json'
@@ -56,7 +51,7 @@ foreach ($sessionDir in (Get-ChildItem -LiteralPath $resolvedRoot -Directory | S
     }
 }
 
-$json = ConvertTo-Json -InputObject @($sessions) -Depth 8 -Compress
+$json = if ($sessions.Count -eq 0) { '[]' } else { ConvertTo-Json -InputObject @($sessions) -Depth 8 -Compress }
 $json = $json.Replace('<','\u003c').Replace('>','\u003e').Replace('&','\u0026')
 $template = @'
 <!doctype html>
@@ -103,7 +98,7 @@ function render(){
  const rows=data.filter(s=>[s.id,s.app,s.status,s.uiStatus].join(' ').toLowerCase().includes(q));
  document.getElementById('count').textContent=rows.length+' of '+data.length+' sessions';
  root.replaceChildren();
- if(!rows.length){const e=document.createElement('div');e.className='empty';e.textContent='No matching sessions. Run an app session, then refresh this viewer.';root.append(e);return}
+ if(!rows.length){const e=document.createElement('div');e.className='empty';e.textContent='No matching sessions. Run an app session, then regenerate the viewer report.';root.append(e);return}
  for(const s of rows){
   const card=document.createElement('article');card.className='card';
   const status=esc(s.status||'unknown');
