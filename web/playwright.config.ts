@@ -27,6 +27,7 @@ export default defineConfig({
   ...(startCommand ? {
     webServer: {
       command: startCommand,
+      cwd: '..',
       url: baseURL,
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
