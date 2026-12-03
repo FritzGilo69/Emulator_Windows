@@ -40,6 +40,12 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 The launcher creates a session under `artifacts\sessions\`, generates a `.wsb` configuration, and opens the real Windows Sandbox desktop. The guest copies the supplied app from a read-only host share before launching it. Results are written to the session's output share (`result.json`, `guest-transcript.txt`, `application-events.json`, screenshots, and UI Automation snapshots).
 
+For apps that need companion DLLs, configuration files, or other files from their build output directory, add `-IncludeSiblingFiles` so the complete containing folder is staged into the guest:
+
+```powershell
+.\\scripts\\Start-WindowsApp.ps1 -Path .\\build\\MyApp.exe -IncludeSiblingFiles
+```
+
 For MSI packages:
 
 ```powershell
