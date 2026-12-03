@@ -16,6 +16,8 @@ try {
     $null = & $validator -Path $validPath
     Set-Content -LiteralPath $validPath -Value '{"steps":[{"action":"assertText","name":"ReadyLabel","equals":"Ready"}]}' -Encoding UTF8
     $null = & $validator -Path $validPath
+    Set-Content -LiteralPath $validPath -Value '{"steps":[{"action":"screenshot","name":"after-save_01"}]}' -Encoding UTF8
+    $null = & $validator -Path $validPath
     Assert-ScenarioRejected '{"steps":[]}' 'empty steps'
     Assert-ScenarioRejected '{"steps":[{"action":"click"}]}' 'missing target'
     Assert-ScenarioRejected '{"steps":[{"action":"waitFor","name":"Ready","timeoutMs":"fast"}]}' 'non-numeric timeout'
@@ -23,6 +25,8 @@ try {
     Assert-ScenarioRejected '{"steps":[{"action":"click","name":"Save","processId":0}]}' 'invalid process id'
     Assert-ScenarioRejected '{"steps":[{"action":"setValue","name":"Input"}]}' 'missing setValue value'
     Assert-ScenarioRejected '{"steps":[{"action":"assertText","name":"Label"}]}' 'missing assertion'
+    Assert-ScenarioRejected '{"steps":[{"action":"screenshot","name":"../../outside"}]}' 'screenshot path traversal'
+    Assert-ScenarioRejected '{"steps":[{"action":"screenshot","name":"bad name"}]}' 'screenshot filename whitespace'
     Write-Host 'UI scenario validator tests passed.'
 }
 finally {
