@@ -46,9 +46,9 @@ The launcher creates a session under `artifacts\sessions\`, generates a `.wsb` c
 
 Compare a new desktop capture against a known-good PNG baseline to detect visual changes and create a red-highlighted diff plus machine-readable metrics:
 ```powershell
-.\scripts\Compare-Screenshots.ps1 -BaselinePath .\baselines\main-window.png -CurrentPath .\artifacts\sessions\SESSION_ID\screenshots\02-final.png -OutputDirectory .\artifacts\visual-regression -PixelThreshold 20 -MaxChangedPixelPercent 1
+.\scripts\Compare-Screenshots.ps1 -BaselinePath .\baselines\main-window.png -CurrentPath .\artifacts\sessions\SESSION_ID\screenshots\02-final.png -OutputDirectory .\artifacts\visual-regression -PixelThreshold 20 -MaxChangedPixelPercent 1 -IgnoreRegion '0,0,160,40'
 ```
-Use `-FailOnRegression` in automation to return exit code 2 when the changed-pixel percentage exceeds the allowed limit. Screenshots must have matching dimensions; the comparator does not mask dynamic regions, so clocks, animations, cursors, and other volatile content should be stabilized or excluded before treating a diff as a product defect.
+Use `-FailOnRegression` in automation to return exit code 2 when the changed-pixel percentage exceeds the allowed limit. Screenshots must have matching dimensions. Use repeatable `-IgnoreRegion 'x,y,width,height'` values for known volatile areas such as clocks or animated banners; out-of-bounds masks are rejected. Cursor position and animation should still be stabilized where practical.
 
 The viewer is a static local report generated from the current session folders. Re-run the command after a session finishes to rebuild the report with its latest artifacts. It does not upload session data. The guest copies the supplied app from a read-only host share before launching it. Results are written to the session's output share (`result.json`, `guest-transcript.txt`, `application-events.json`, screenshots, and UI Automation snapshots).
 
