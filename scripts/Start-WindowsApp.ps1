@@ -10,6 +10,8 @@ param(
 
     [switch]$EnableNetworking,
 
+    [string]$ScenarioPath,
+
     [string]$Arguments = '',
 
     [ValidateRange(30, 7200)]
@@ -60,6 +62,7 @@ $config = [ordered]@{
     AppRelativePath = $appRelativePath
     IncludeSiblingFiles = [bool]$IncludeSiblingFiles
     NetworkingEnabled = [bool]$EnableNetworking
+    ScenarioFileName = $scenarioFileName
     Install = [bool]$Install
     Arguments = $Arguments
     TimeoutSeconds = $TimeoutSeconds
