@@ -17,6 +17,7 @@ try {
             try { $graphics.Clear([System.Drawing.Color]::White) } finally { $graphics.Dispose() }
         }
         $changedBitmap.SetPixel(4, 7, [System.Drawing.Color]::Black)
+        $changedBitmap.SetPixel(14, 14, [System.Drawing.Color]::Black)
         $baseBitmap.Save($baseline, [System.Drawing.Imaging.ImageFormat]::Png)
         $sameBitmap.Save($identical, [System.Drawing.Imaging.ImageFormat]::Png)
         $changedBitmap.Save($changed, [System.Drawing.Imaging.ImageFormat]::Png)
@@ -34,13 +35,24 @@ try {
     }
 
     $changedOutput = & (Join-Path $PSScriptRoot '..\scripts\Compare-Screenshots.ps1') -BaselinePath $baseline -CurrentPath $changed -OutputDirectory (Join-Path $root 'changed-report') -MaxChangedPixelPercent 0.1
-    if ($changedOutput.Status -ne 'regression' -or $changedOutput.ChangedPixels -ne 1) {
+    if ($changedOutput.Status -ne 'regression' -or $changedOutput.ChangedPixels -ne 2) {
         throw "One changed pixel should be reported as a regression; got $($changedOutput | ConvertTo-Json -Compress)."
     }
     $report = Get-Content -LiteralPath (Join-Path $root 'changed-report\visual-diff.json') -Raw | ConvertFrom-Json
-    if ($report.ChangedPixels -ne 1 -or $report.Status -ne 'regression') {
+    if ($report.ChangedPixels -ne 2 -or $report.Status -ne 'regression') {
         throw 'Structured visual regression report is incomplete.'
     }
+
+    $maskedOutput = & (Join-Path $PSScriptRoot '..\scripts\Compare-Screenshots.ps1') -BaselinePath $baseline -CurrentPath $changed -OutputDirectory (Join-Path $root 'masked-report') -MaxChangedPixelPercent 0.5 -IgnoreRegion '3,6,3,3'
+    if ($maskedOutput.Status -ne 'regression' -or $maskedOutput.ChangedPixels -ne 1 -or $maskedOutput.IgnoredPixels -ne 9) {
+        throw 'Ignore regions must exclude only their covered pixels while retaining unrelated visual changes.'
+    }
+
+    $invalidRegionRejected = $false
+    try {
+        $null = & (Join-Path $PSScriptRoot '..\scripts\Compare-Screenshots.ps1') -BaselinePath $baseline -CurrentPath $changed -OutputDirectory (Join-Path $root 'invalid-region') -IgnoreRegion '15,15,4,4'
+    } catch { $invalidRegionRejected = $true }
+    if (-not $invalidRegionRejected) { throw 'Ignore regions outside the image must be rejected.' }
 
     $sizeRejected = $false
     try {
