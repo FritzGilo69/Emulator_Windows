@@ -55,20 +55,18 @@ $sourceItem = Get-Item -LiteralPath $source -Force
 if ($sourceItem.Attributes -band [IO.FileAttributes]::ReparsePoint) {
     throw 'Application input cannot be a reparse point or symbolic link.'
 }
+Import-Module (Join-Path $PSScriptRoot 'ArtifactManifest.psm1') -Force
 if ($IncludeSiblingFiles) {
-    foreach ($item in Get-ChildItem -LiteralPath (Split-Path -Parent $source) -Force) {
-        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
-            throw "Sibling application content cannot contain reparse points: $($item.FullName)"
-        }
-    }
+    $sourceManifest = New-ArtifactManifest -Root (Split-Path -Parent $source)
     Get-ChildItem -LiteralPath (Split-Path -Parent $source) -Force |
         Copy-Item -Destination $appInputDir -Recurse -Force
+    $null = Test-ArtifactManifest -Root $appInputDir -Manifest $sourceManifest
+    $appManifest = $sourceManifest
 } else {
     Copy-Item -LiteralPath $source -Destination (Join-Path $appInputDir $appName)
+    $appManifest = New-ArtifactManifest -Root $appInputDir
 }
 $appRelativePath = Join-Path 'app' $appName
-Import-Module (Join-Path $PSScriptRoot 'ArtifactManifest.psm1') -Force
-$appManifest = New-ArtifactManifest -Root $appInputDir
 $appManifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $inputDir 'app-manifest.json') -Encoding UTF8
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'ArtifactManifest.psm1') -Destination (Join-Path $inputDir 'ArtifactManifest.psm1')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'guest\Run-App.ps1') -Destination (Join-Path $inputDir 'Run-App.ps1')
