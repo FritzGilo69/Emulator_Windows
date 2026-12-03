@@ -33,7 +33,7 @@ try {
         throw 'A matching application manifest did not validate.'
     }
 
-    [IO.File]::AppendAllText($dll, 'tampered')
+    [IO.File]::WriteAllText($dll, 'RUNTIME DEPENDENCY')
     Assert-Throws -ExpectedText 'SHA-256 mismatch' -Action {
         Test-ArtifactManifest -Root $appRoot -Manifest $manifest | Out-Null
     }
