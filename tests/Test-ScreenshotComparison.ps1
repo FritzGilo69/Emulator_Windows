@@ -59,6 +59,20 @@ try {
         $null = & (Join-Path $PSScriptRoot '..\scripts\Compare-Screenshots.ps1') -BaselinePath $baseline -CurrentPath $wrongSize -OutputDirectory (Join-Path $root 'wrong-size')
     } catch { $sizeRejected = $true }
     if (-not $sizeRejected) { throw 'Different screenshot dimensions must be rejected.' }
+    $managedDirectory = Join-Path $root 'managed-baselines'
+    $managed = & (Join-Path $PSScriptRoot '..\\scripts\\Save-ScreenshotBaseline.ps1') -SourcePath $baseline -BaselineName 'managed' -AppVersion '3.1.0' -Theme 'dark' -Dpi 144 -BaselineDirectory $managedDirectory
+    $managedComparison = & (Join-Path $PSScriptRoot '..\\scripts\\Compare-Screenshots.ps1') -BaselinePath $managed.ImagePath -CurrentPath $identical -OutputDirectory (Join-Path $root 'managed-report')
+    if (-not $managedComparison.BaselineIntegrityVerified -or $managedComparison.BaselineAppVersion -ne '3.1.0' -or $managedComparison.BaselineTheme -ne 'dark') {
+        throw 'Managed baseline comparison must verify and report its sidecar metadata.'
+    }
+
+    Copy-Item -LiteralPath $changed -Destination $managed.ImagePath -Force
+    $tamperRejected = $false
+    try {
+        $null = & (Join-Path $PSScriptRoot '..\\scripts\\Compare-Screenshots.ps1') -BaselinePath $managed.ImagePath -CurrentPath $identical -OutputDirectory (Join-Path $root 'tampered-report')
+    } catch { $tamperRejected = $true }
+    if (-not $tamperRejected) { throw 'Modified managed baseline images must fail their SHA-256 integrity check.' }
+
     Write-Host 'Screenshot visual regression fixture tests passed.'
 } finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
