@@ -40,7 +40,16 @@ $outputDir = Join-Path $sessionRoot 'output'
 New-Item -ItemType Directory -Force -Path $inputDir, $outputDir | Out-Null
 
 $appName = [IO.Path]::GetFileName($source)
-Copy-Item -LiteralPath $source -Destination (Join-Path $inputDir $appName)
+$appRelativePath = $appName
+if ($IncludeSiblingFiles) {
+    $appInputDir = Join-Path $inputDir 'app'
+    New-Item -ItemType Directory -Force -Path $appInputDir | Out-Null
+    Get-ChildItem -LiteralPath (Split-Path -Parent $source) -Force |
+        Copy-Item -Destination $appInputDir -Recurse -Force
+    $appRelativePath = Join-Path 'app' $appName
+} else {
+    Copy-Item -LiteralPath $source -Destination (Join-Path $inputDir $appName)
+}
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'guest\Run-App.ps1') -Destination (Join-Path $inputDir 'Run-App.ps1')
 
 $config = [ordered]@{
