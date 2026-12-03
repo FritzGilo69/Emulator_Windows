@@ -134,7 +134,7 @@ if ($WaitForResult) {
             try {
                 $heartbeat = Get-Content -LiteralPath $statusPath -Raw | ConvertFrom-Json
                 $processCount = @($heartbeat.ActiveProcessIds).Count
-                $heartbeatKey = '{0}|{1}' -f $heartbeat.Phase, $processCount
+                $heartbeatKey = '{0}|{1}|{2}' -f $heartbeat.Phase, $processCount, [Math]::Floor([double]$heartbeat.ElapsedSeconds / 15)
                 if ($heartbeatKey -ne $lastHeartbeatKey) {
                     Write-Host ("Guest: {0} · phase {1} · {2} active process(es) · {3}s elapsed" -f $heartbeat.Status, $heartbeat.Phase, $processCount, $heartbeat.ElapsedSeconds) -ForegroundColor DarkCyan
                     $lastHeartbeatKey = $heartbeatKey
