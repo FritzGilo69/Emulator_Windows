@@ -76,7 +76,7 @@ try {
         if (-not $launcher.Contains($required)) { throw "Host launcher does not enforce staging integrity: $required" }
     }
     foreach ($required in @(
-        'Import-Module (Join-Path $inputRoot ''ArtifactManifest.psm1'') -Force",
+        'Import-Module (Join-Path $inputRoot ''ArtifactManifest.psm1'') -Force',
         'Test-ArtifactManifest -Root $sourceAppDir',
         'Test-ArtifactManifest -Root $guestAppDir',
         'AppManifestVerified'
