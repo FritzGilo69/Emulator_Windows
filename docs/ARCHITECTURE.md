@@ -40,8 +40,10 @@ Playwright runs the actual site in Chromium, Firefox, and WebKit. It provides is
 4. Generate a Windows Sandbox configuration with networking disabled.
 5. Open the sandbox and run the guest script.
 6. Copy the app into the guest's temporary directory and launch/install it.
-7. Write a structured JSON result and transcript to the writable output share.
-8. Preserve artifacts on the host for review. The optional `-WaitForResult` host mode polls for `result.json`, parses the guest outcome, and prints the result and transcript locations.
+7. If requested, run UI Automation in a separate hidden PowerShell worker on the same interactive desktop. The guest supervisor enforces the shared session deadline and can terminate a worker blocked inside a synchronous UI Automation provider call.
+8. Monitor the tracked application process tree, request graceful shutdown after a passing scenario, and force-clean remaining tracked processes when required.
+9. Write a structured JSON result and transcript to the writable output share.
+10. Preserve artifacts on the host for review. The optional `-WaitForResult` host mode polls for `result.json`, parses the guest outcome, and prints the result and transcript locations.
 
 ## Security boundaries
 
