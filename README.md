@@ -46,6 +46,12 @@ For apps that need companion DLLs, configuration files, or other files from thei
 .\scripts\Start-WindowsApp.ps1 -Path .\build\MyApp.exe -IncludeSiblingFiles
 ```
 
+For a trusted app that must reach a test API or local network service, explicitly enable guest networking:
+
+```powershell
+.\scripts\Start-WindowsApp.ps1 -Path .\build\MyApp.exe -EnableNetworking
+```
+
 For MSI packages:
 
 ```powershell
