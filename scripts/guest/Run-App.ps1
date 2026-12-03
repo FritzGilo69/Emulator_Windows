@@ -92,15 +92,22 @@ try {
     New-Item -ItemType Directory -Force -Path $screenshotDir | Out-Null
     Start-Transcript -LiteralPath $logPath -Force | Out-Null
     $config = Get-Content -LiteralPath $ConfigPath -Raw | ConvertFrom-Json
-    $sourcePath = Join-Path (Split-Path -Parent $ConfigPath) ([string]$config.AppFileName)
+    $inputRoot = Split-Path -Parent $ConfigPath
+    $sourcePath = Join-Path $inputRoot ([string]$config.AppRelativePath)
     if (-not (Test-Path -LiteralPath $sourcePath -PathType Leaf)) {
         throw "Input application not found: $sourcePath"
     }
 
-    $guestAppDir = Join-Path $env:TEMP ("EmulatorWindows\" + [string]$config.SessionId)
+    $guestAppDir = Join-Path $env:TEMP ("EmulatorWindows\\" + [string]$config.SessionId)
     New-Item -ItemType Directory -Force -Path $guestAppDir | Out-Null
+    if ([bool]$config.IncludeSiblingFiles) {
+        $sourceAppDir = Join-Path $inputRoot 'app'
+        Get-ChildItem -LiteralPath $sourceAppDir -Force |
+            Copy-Item -Destination $guestAppDir -Recurse -Force
+    } else {
+        Copy-Item -LiteralPath $sourcePath -Destination (Join-Path $guestAppDir ([string]$config.AppFileName)) -Force
+    }
     $guestAppPath = Join-Path $guestAppDir ([string]$config.AppFileName)
-    Copy-Item -LiteralPath $sourcePath -Destination $guestAppPath -Force
 
     if ([bool]$config.Install) {
         $argumentLine = '/i "' + $guestAppPath + '"'
