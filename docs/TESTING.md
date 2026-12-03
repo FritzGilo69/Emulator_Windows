@@ -45,7 +45,7 @@ After one or more guest sessions have completed, run:
 .\\scripts\\Open-SessionViewer.ps1 -Open
 ```
 
-The generated `artifacts/sessions/index.html` summarizes readable `result.json` files and links to output evidence. The report previews PNG screenshots and links to JSON snapshots, transcript logs, and other files. It is static: re-run the PowerShell command after a session completes to regenerate it. The viewer fixture test creates a temporary fake session and verifies the report without needing Windows Sandbox.
+The generated `artifacts/sessions/index.html` summarizes readable `result.json` files and links to output evidence. The report previews PNG screenshots, links to JSON snapshots and transcript logs, and expands `ui-scenario-results.json` into individual steps with action, target, status, duration, and failure details. It is static: re-run the PowerShell command after a session completes to regenerate it. The viewer fixture test creates a temporary fake session, including a passing and failing UI step, and verifies the report without needing Windows Sandbox.
 
 ## Web project checks
 
