@@ -98,7 +98,7 @@ try {
         throw "Input application not found: $sourcePath"
     }
 
-    $guestAppDir = Join-Path $env:TEMP ("EmulatorWindows\\" + [string]$config.SessionId)
+    $guestAppDir = Join-Path (Join-Path $env:TEMP 'EmulatorWindows') ([string]$config.SessionId)
     New-Item -ItemType Directory -Force -Path $guestAppDir | Out-Null
     if ([bool]$config.IncludeSiblingFiles) {
         $sourceAppDir = Join-Path $inputRoot 'app'
@@ -141,7 +141,7 @@ try {
     try {
         $crashEvents = @(Get-WinEvent -FilterHashtable @{
             LogName = 'Application'
-            Id = @(1000, 1001)
+            Id = @(1000, 1001, 1002)
             StartTime = $started
         } -ErrorAction SilentlyContinue | Select-Object -First 25 TimeCreated, Id, ProviderName, LevelDisplayName, Message)
         $crashEvents | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $outputDir 'application-events.json') -Encoding UTF8
@@ -152,6 +152,7 @@ try {
         SessionId = if ($config) { $config.SessionId } else { $null }
         AppFileName = if ($config) { $config.AppFileName } else { $null }
         Install = if ($config) { [bool]$config.Install } else { $false }
+        IncludeSiblingFiles = if ($config) { [bool]$config.IncludeSiblingFiles } else { $false }
         NetworkingEnabled = if ($config) { [bool]$config.NetworkingEnabled } else { $false }
         Status = $status
         ExitCode = $exitCode
