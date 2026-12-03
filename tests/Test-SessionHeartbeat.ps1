@@ -26,7 +26,11 @@ foreach ($required in @(
     'session-status.json',
     '$heartbeat.ActiveProcessIds',
     'Guest: {0}',
-    'PollIntervalSeconds'
+    'PollIntervalSeconds',
+    'exit 124',
+    'exit $guestExitCode',
+    'Guest session finished with status',
+    'The guest result file appeared but could not be parsed'
 )) {
     if (-not $launcher.Contains($required)) { throw "Host live status display is missing: $required" }
 }
