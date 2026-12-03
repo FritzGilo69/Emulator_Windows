@@ -1,0 +1,29 @@
+{
+  "steps": [
+    {
+      "action": "waitFor",
+      "automationId": "MainWindow",
+      "controlType": "ControlType.Window",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "setValue",
+      "automationId": "SearchBox",
+      "value": "example query"
+    },
+    {
+      "action": "click",
+      "automationId": "SearchButton"
+    },
+    {
+      "action": "assertText",
+      "automationId": "StatusLabel",
+      "contains": "Complete",
+      "timeoutMs": 10000
+    },
+    {
+      "action": "screenshot",
+      "name": "after-search"
+    }
+  ]
+}
