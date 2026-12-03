@@ -1,0 +1,139 @@
+function Get-ScenarioElement {
+    param([Parameter(Mandatory = $true)]$Step)
+
+    $root = [System.Windows.Automation.AutomationElement]::RootElement
+    $elements = $root.FindAll(
+        [System.Windows.Automation.TreeScope]::Descendants,
+        [System.Windows.Automation.Condition]::TrueCondition
+    )
+    for ($index = 0; $index -lt $elements.Count; $index++) {
+        $element = $elements.Item($index)
+        try {
+            $current = $element.Current
+            if ($Step.automationId -and $current.AutomationId -ne [string]$Step.automationId) { continue }
+            if ($Step.name -and $current.Name -ne [string]$Step.name) { continue }
+            if ($Step.controlType -and $current.ControlType.ProgrammaticName -ne [string]$Step.controlType) { continue }
+            if ($Step.processId -and $current.ProcessId -ne [int]$Step.processId) { continue }
+            return $element
+        } catch {
+            continue
+        }
+    }
+    return $null
+}
+
+function Invoke-UiScenario {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][string]$ScenarioPath,
+        [scriptblock]$ScreenshotAction
+    )
+
+    Add-Type -AssemblyName UIAutomationClient
+    Add-Type -AssemblyName UIAutomationTypes
+    $scenario = Get-Content -LiteralPath $ScenarioPath -Raw | ConvertFrom-Json
+    if (-not $scenario.steps -or $scenario.steps.Count -eq 0) {
+        throw 'UI scenario must contain a non-empty steps array.'
+    }
+
+    $results = [System.Collections.Generic.List[object]]::new()
+    $stepNumber = 0
+    foreach ($step in $scenario.steps) {
+        $stepNumber++
+        $action = ([string]$step.action).ToLowerInvariant()
+        $timeoutMs = if ($step.timeoutMs) { [Math]::Min([int]$step.timeoutMs, 120000) } else { 10000 }
+        $startedAt = Get-Date
+        $target = $null
+        $errorMessage = $null
+        try {
+            if ($action -eq 'screenshot') {
+                if ($ScreenshotAction) {
+                    $shotName = if ($step.name) { [string]$step.name } else { 'scenario-{0:D2}' -f $stepNumber }
+                    $null = & $ScreenshotAction $shotName
+                }
+            } else {
+                $deadline = (Get-Date).AddMilliseconds($timeoutMs)
+                do {
+                    $target = Get-ScenarioElement -Step $step
+                    if ($target) { break }
+                    if ($action -notin @('waitfor', 'assertexists', 'asserttext', 'assertenabled', 'click', 'setvalue')) {
+                        throw "Unsupported UI action '$action'."
+                    }
+                    Start-Sleep -Milliseconds 200
+                } while ((Get-Date) -lt $deadline)
+
+                if (-not $target) {
+                    throw "Target not found before timeout. Match by automationId, name, controlType, and/or processId."
+                }
+
+                switch ($action) {
+                    'waitfor' { }
+                    'assertexists' { }
+                    'assertenabled' {
+                        if (-not $target.Current.IsEnabled) { throw 'Expected target to be enabled.' }
+                    }
+                    'asserttext' {
+                        $actual = [string]$target.Current.Name
+                        if ($step.contains -and $actual -notlike ('*' + [string]$step.contains + '*')) {
+                            throw "Expected text containing '$($step.contains)' but found '$actual'."
+                        }
+                        if ($step.equals -and $actual -ne [string]$step.equals) {
+                            throw "Expected exact text '$($step.equals)' but found '$actual'."
+                        }
+                    }
+                    'setvalue' {
+                        $pattern = $null
+                        if (-not $target.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$pattern)) {
+                            throw 'Target does not expose the UI Automation ValuePattern.'
+                        }
+                        if ($pattern.Current.IsReadOnly) { throw 'Target value is read-only.' }
+                        $pattern.SetValue([string]$step.value)
+                    }
+                    'click' {
+                        $pattern = $null
+                        if ($target.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
+                            $pattern.Invoke()
+                        } elseif ($target.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pattern)) {
+                            $pattern.Select()
+                        } elseif ($target.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$pattern)) {
+                            $pattern.Toggle()
+                        } else {
+                            throw 'Target exposes no Invoke, SelectionItem, or Toggle pattern; coordinate-based clicking is intentionally not guessed.'
+                        }
+                    }
+                    default { throw "Unsupported UI action '$action'." }
+                }
+            }
+            $results.Add([pscustomobject]@{
+                Step = $stepNumber
+                Action = $action
+                Target = if ($target) { $target.Current.Name } else { $null }
+                AutomationId = if ($step.automationId) { [string]$step.automationId } else { $null }
+                Status = 'passed'
+                DurationMs = [int]((Get-Date) - $startedAt).TotalMilliseconds
+                Error = $null
+            })
+        } catch {
+            $errorMessage = $_.Exception.Message
+            $results.Add([pscustomobject]@{
+                Step = $stepNumber
+                Action = $action
+                Target = if ($target) { $target.Current.Name } else { $null }
+                AutomationId = if ($step.automationId) { [string]$step.automationId } else { $null }
+                Status = 'failed'
+                DurationMs = [int]((Get-Date) - $startedAt).TotalMilliseconds
+                Error = $errorMessage
+            })
+            break
+        }
+    }
+
+    $failed = @($results | Where-Object Status -eq 'failed').Count -gt 0
+    [pscustomobject]@{
+        Status = if ($failed) { 'failed' } else { 'passed' }
+        Total = $results.Count
+        Passed = @($results | Where-Object Status -eq 'passed').Count
+        Failed = @($results | Where-Object Status -eq 'failed').Count
+        Steps = @($results)
+    }
+}
