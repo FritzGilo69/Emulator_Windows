@@ -9,7 +9,7 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
   workers: process.env.CI ? 2 : undefined,
-  reporter: [['list'], ['html', { outputFolder: '../artifacts/web-report', open: 'never' }], ['json', { outputFile: '../artifacts/web-results.json' }]],
+  reporter: [['list'], ['html', { outputFolder: 'artifacts/web-report', open: 'never' }], ['json', { outputFile: 'artifacts/web-results.json' }]],
   outputDir: '../artifacts/web-test-results',
   use: {
     baseURL,
