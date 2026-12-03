@@ -52,6 +52,29 @@ For a trusted app that must reach a test API or local network service, explicitl
 .\scripts\Start-WindowsApp.ps1 -Path .\build\MyApp.exe -EnableNetworking
 ```
 
+### Automated Windows UI scenarios
+
+Create a JSON scenario using UI Automation IDs or accessible control names. Supported actions are `waitFor`, `assertExists`, `assertEnabled`, `assertText`, `setValue`, `click`, and `screenshot`. A click uses the control's Invoke, SelectionItem, or Toggle pattern; the runner deliberately does not guess screen coordinates.
+
+Start with [samples/ui-scenario.example.json](samples/ui-scenario.example.json), replace the example IDs with IDs from the captured `ui-01-after-launch.json` snapshot, then run:
+
+```powershell
+.\scripts\Start-WindowsApp.ps1 -Path .\build\MyApp.exe -IncludeSiblingFiles -ScenarioPath .\samples\my-scenario.json
+```
+
+The session records `ui-scenario-results.json`; any failed assertion makes the session exit nonzero. Each action can set `timeoutMs` (maximum 120 seconds). Match a control by `automationId` or `name`, and optionally narrow by `controlType` (for example `ControlType.Button`) or `processId`.
+
+### Build source projects
+
+Build a .NET solution/project or Node project before running it:
+
+```powershell
+.\scripts\Build-Project.ps1 -Path .\src\MySolution.sln -Configuration Release
+.\scripts\Build-Project.ps1 -Path .\web-project\package.json
+```
+
+The build runner supports `.slnx`, `.sln`, `.csproj`, and `package.json` (with a `scripts.build` entry). It uses `dotnet build` or `npm ci`/ `npm install` followed by `npm run build`, and saves a build log plus `build-result.json` under `artifacts\builds\`. It does not yet build native C++/MSBuild projects or automatically discover which executable to launch after a multi-project solution build.
+
 For MSI packages:
 
 ```powershell
@@ -82,7 +105,9 @@ Set `WEB_BASE_URL` to test an already-running app, or set `WEB_START_COMMAND` to
 scripts/
   Test-Host.ps1
   Start-WindowsApp.ps1
+  Build-Project.ps1
   guest/Run-App.ps1
+  guest/Invoke-UiScenario.ps1
 web/
   playwright.config.ts
   tests/smoke.spec.ts
@@ -96,7 +121,8 @@ samples/                   # user-provided test binaries; ignored by git
 - [x] Host readiness diagnostics and disposable EXE/MSI session launcher.
 - [x] Playwright cross-browser smoke harness with failure artifacts.
 - [x] Capture guest screenshots, UI Automation snapshots, and Windows application crash events.
-- [ ] Add structured guest-side UI control actions (click/type/invoke) and richer assertions.
+- [x] Add structured guest-side UI control actions (click/type/invoke) and richer assertions.
+- [x] Add .NET solution/project and Node project build automation.
 - [ ] Add session history and artifact viewer.
 - [ ] Add persistent VM backend (Hyper-V / QEMU) for workflows requiring snapshots and long-lived state.
 - [x] Add Windows CI for PowerShell parsing, TypeScript type-checking, and cross-browser smoke tests.
