@@ -100,6 +100,14 @@ jobs:
             throw '.NET build fixture did not produce its expected assembly.'
           }
 
+      - name: Validate native Sandbox integration fixture without booting a guest
+        shell: pwsh
+        run: |
+          $validation = ./scripts/Test-SandboxIntegration.ps1 -ValidateOnly
+          if ($validation.Status -ne 'validated' -or $validation.ScenarioStepCount -ne 5 -or $validation.SandboxExecuted) {
+            throw 'Native Sandbox integration fixture validation did not produce the expected result.'
+          }
+
       - name: Install Node dependencies
         run: npm install
 
