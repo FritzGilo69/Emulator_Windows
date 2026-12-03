@@ -31,16 +31,7 @@ foreach ($step in $scenario.steps) {
             throw "Step $index timeoutMs must be an integer between 1 and 120000."
         }
     }
-    if ($step.controlType -and [string]$step.controlType -notmatch '^ControlType\\.[A-Za-z][A-Za-z0-9]*
-    if ($action -eq 'setvalue' -and $null -eq $step.value) {
-        throw "Step $index (setValue) must specify value."
-    }
-    if ($action -eq 'asserttext' -and -not ($step.contains -or $step.equals)) {
-        throw "Step $index (assertText) must specify contains or equals."
-    }
-}
-$scenario
-) {
+    if ($step.controlType -and [string]$step.controlType -notmatch '^ControlType\.[A-Za-z][A-Za-z0-9]*$') {
         throw "Step $index controlType must use a UI Automation programmatic name such as ControlType.Button."
     }
     if ($null -ne $step.processId) {
