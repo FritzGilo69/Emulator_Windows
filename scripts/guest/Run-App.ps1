@@ -14,6 +14,7 @@ $status = 'failed'
 $processId = $null
 $started = Get-Date
 $config = $null
+$scenarioResult = $null
 
 function Save-UiAutomationSnapshot([string]$Name) {
     try {
@@ -120,8 +121,24 @@ try {
     $launchScreenshot = Save-DesktopScreenshot '01-after-launch'
     $launchUiSnapshot = Save-UiAutomationSnapshot 'ui-01-after-launch'
 
+    if ($config.ScenarioFileName) {
+        . 'C:\EmulatorInput\Invoke-UiScenario.ps1'
+        $scenarioResult = Invoke-UiScenario -ScenarioPath (Join-Path $inputRoot ([string]$config.ScenarioFileName)) -ScreenshotAction {
+            param($name)
+            Save-DesktopScreenshot $name
+        }
+        $scenarioResult | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $outputDir 'ui-scenario-results.json') -Encoding UTF8
+        if ($scenarioResult.Status -ne 'passed') {
+            $status = 'ui-test-failed'
+            $exitCode = 2
+            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+        }
+    }
+
     $timeoutMs = [int]$config.TimeoutSeconds * 1000
-    if (-not $process.WaitForExit($timeoutMs)) {
+    if ($scenarioResult -and $scenarioResult.Status -ne 'passed') {
+        Write-Warning 'UI scenario failed; application process was stopped.'
+    } elseif (-not $process.WaitForExit($timeoutMs)) {
         $status = 'timeout'
         Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
         $exitCode = 124
@@ -154,6 +171,9 @@ try {
         Install = if ($config) { [bool]$config.Install } else { $false }
         IncludeSiblingFiles = if ($config) { [bool]$config.IncludeSiblingFiles } else { $false }
         NetworkingEnabled = if ($config) { [bool]$config.NetworkingEnabled } else { $false }
+        UiScenarioStatus = if ($scenarioResult) { $scenarioResult.Status } else { 'not-run' }
+        UiScenarioPassed = if ($scenarioResult) { $scenarioResult.Passed } else { 0 }
+        UiScenarioFailed = if ($scenarioResult) { $scenarioResult.Failed } else { 0 }
         Status = $status
         ExitCode = $exitCode
         ProcessId = $processId
