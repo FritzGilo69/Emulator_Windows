@@ -54,6 +54,11 @@ jobs:
         run: |
           ./tests/Test-UiScenarioValidation.ps1
 
+      - name: Test guest process lifecycle identity tracking
+        shell: pwsh
+        run: |
+          ./tests/Test-GuestProcessLifecycle.ps1
+
       - name: Test session history and artifact viewer
         shell: pwsh
         run: |
