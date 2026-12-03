@@ -4,10 +4,10 @@
   "private": true,
   "description": "Disposable Windows app and cross-browser web project test bench",
   "scripts": {
-    "test:web": "playwright test",
-    "test:web:ui": "playwright test --ui",
-    "test:web:headed": "playwright test --headed",
-    "test:web:report": "playwright show-report"
+    "test:web": "playwright test --config web/playwright.config.ts",
+    "test:web:ui": "playwright test --config web/playwright.config.ts --ui",
+    "test:web:headed": "playwright test --config web/playwright.config.ts --headed",
+    "test:web:report": "playwright show-report artifacts/web-report"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
