@@ -267,6 +267,9 @@ try {
     New-Item -ItemType Directory -Force -Path $screenshotDir | Out-Null
     Start-Transcript -LiteralPath $logPath -Force | Out-Null
     $config = Get-Content -LiteralPath $ConfigPath -Raw | ConvertFrom-Json
+    if ([int]$config.TimeoutSeconds -lt 1) { throw 'TimeoutSeconds must be at least 1.' }
+    # One wall-clock budget covers staging, launch, UI automation, and app monitoring.
+    $sessionDeadline = (Get-Date).AddSeconds([int]$config.TimeoutSeconds)
     $inputRoot = Split-Path -Parent $ConfigPath
     $sourcePath = Join-Path $inputRoot ([string]$config.AppRelativePath)
     if (-not (Test-Path -LiteralPath $sourcePath -PathType Leaf)) {
@@ -295,25 +298,29 @@ try {
     # Capture the original root identity immediately, before any startup delay
     # can allow a short-lived process to exit and Windows to reuse its PID.
     $trackedProcessIds = Get-ProcessTreeIds -RootIds @([int]$process.Id) -KnownIds $trackedProcessIds
-    Start-Sleep -Seconds 3
+    $startupRemaining = ($sessionDeadline - (Get-Date)).TotalSeconds
+    if ($startupRemaining -gt 0) { Start-Sleep -Milliseconds ([int][Math]::Min(3000, $startupRemaining * 1000)) }
     $trackedProcessIds = Get-ProcessTreeIds -RootIds @([int]$process.Id) -KnownIds $trackedProcessIds
     $launchScreenshot = Save-DesktopScreenshot '01-after-launch'
     $launchUiSnapshot = Save-UiAutomationSnapshot 'ui-01-after-launch'
 
     if ($config.ScenarioFileName) {
         . 'C:\EmulatorInput\Invoke-UiScenario.ps1'
-        $scenarioResult = Invoke-UiScenario -ScenarioPath (Join-Path $inputRoot ([string]$config.ScenarioFileName)) -ScreenshotAction {
+        $scenarioResult = Invoke-UiScenario -ScenarioPath (Join-Path $inputRoot ([string]$config.ScenarioFileName)) -Deadline $sessionDeadline -ScreenshotAction {
             param($name)
             Save-DesktopScreenshot $name
         }
         $scenarioResult | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $outputDir 'ui-scenario-results.json') -Encoding UTF8
-        if ($scenarioResult.Status -ne 'passed') {
+        if ($scenarioResult.Status -eq 'timeout') {
+            $status = 'timeout'
+            $exitCode = 124
+        } elseif ($scenarioResult.Status -ne 'passed') {
             $status = 'ui-test-failed'
             $exitCode = 2
         }
     }
 
-    $deadline = (Get-Date).AddSeconds([int]$config.TimeoutSeconds)
+    $deadline = $sessionDeadline
     $gracefulShutdown = [bool]($scenarioResult -and $scenarioResult.Status -eq 'passed')
     if ($gracefulShutdown) {
         $trackedProcessIds = Get-ProcessTreeIds -RootIds @([int]$process.Id) -KnownIds $trackedProcessIds
@@ -322,9 +329,17 @@ try {
         $deadline = (Get-Date).AddSeconds(5)
     }
     if ($scenarioResult -and $scenarioResult.Status -ne 'passed') {
-        Write-Warning 'UI scenario failed; the tracked application process tree will be stopped.'
-        $shutdownAction = 'forced-ui-failure-cleanup'
-        Stop-TrackedProcessTree -Ids $trackedProcessIds
+        if ($scenarioResult.Status -eq 'timeout') {
+            Write-Warning 'Session deadline expired during UI automation; stopping the tracked application process tree.'
+            $shutdownAction = 'forced-timeout-cleanup'
+            Stop-TrackedProcessTree -Ids $trackedProcessIds
+            $status = 'timeout'
+            $exitCode = 124
+        } else {
+            Write-Warning 'UI scenario failed; the tracked application process tree will be stopped.'
+            $shutdownAction = 'forced-ui-failure-cleanup'
+            Stop-TrackedProcessTree -Ids $trackedProcessIds
+        }
     } else {
         do {
             $trackedProcessIds = Get-ProcessTreeIds -RootIds @([int]$process.Id) -KnownIds $trackedProcessIds
@@ -355,7 +370,7 @@ try {
         $status = 'nonzero-exit'
         $exitCode = $process.ExitCode
     }
-    if ($scenarioResult -and $scenarioResult.Status -ne 'passed') { $status = 'ui-test-failed'; $exitCode = 2 }
+    if ($scenarioResult -and $scenarioResult.Status -eq 'failed') { $status = 'ui-test-failed'; $exitCode = 2 }
 } catch {
     Write-Error $_
     $status = 'error'
