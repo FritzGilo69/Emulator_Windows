@@ -98,4 +98,4 @@ The design takes inspiration from:
 - [Playwright](https://github.com/microsoft/playwright) — browser automation, cross-browser testing, and trace artifacts.
 - [agent-vm](https://github.com/klang-ai/agent-vm) — Windows guest lifecycle and UI automation patterns.
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for backend trade-offs and [docs/UPSTREAM-RESEARCH.md](docs/UPSTREAM-RESEARCH.md) for the GitHub project review.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for backend trade-offs, [docs/UPSTREAM-RESEARCH.md](docs/UPSTREAM-RESEARCH.md) for the GitHub project review, and [docs/TESTING.md](docs/TESTING.md) for the validation plan.
