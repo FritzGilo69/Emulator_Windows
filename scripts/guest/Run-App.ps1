@@ -326,8 +326,15 @@ try {
         $workerTimedOut = $false
         while (-not $worker.HasExited) {
             if ((Get-Date) -ge $sessionDeadline) {
+                if ($worker.HasExited) { break }
                 $workerTimedOut = $true
-                try { $worker.Kill(); $null = $worker.WaitForExit(3000) } catch {
+                try {
+                    $worker.Kill()
+                    $null = $worker.WaitForExit(3000)
+                } catch {
+                    if ($worker.HasExited) { $workerTimedOut = $false }
+                    else { Write-Warning "Could not stop timed-out UI scenario worker: $($_.Exception.Message)" }
+                }
                     Write-Warning "Could not stop timed-out UI scenario worker: $($_.Exception.Message)"
                 }
                 break
