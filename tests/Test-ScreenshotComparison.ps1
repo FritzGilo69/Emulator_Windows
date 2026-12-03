@@ -43,7 +43,7 @@ try {
         throw 'Structured visual regression report is incomplete.'
     }
 
-    $maskedOutput = & (Join-Path $PSScriptRoot '..\scripts\Compare-Screenshots.ps1') -BaselinePath $baseline -CurrentPath $changed -OutputDirectory (Join-Path $root 'masked-report') -MaxChangedPixelPercent 0.5 -IgnoreRegion '3,6,3,3'
+    $maskedOutput = & (Join-Path $PSScriptRoot '..\scripts\Compare-Screenshots.ps1') -BaselinePath $baseline -CurrentPath $changed -OutputDirectory (Join-Path $root 'masked-report') -MaxChangedPixelPercent 0.1 -IgnoreRegion '3,6,3,3'
     if ($maskedOutput.Status -ne 'regression' -or $maskedOutput.ChangedPixels -ne 1 -or $maskedOutput.IgnoredPixels -ne 9) {
         throw 'Ignore regions must exclude only their covered pixels while retaining unrelated visual changes.'
     }
