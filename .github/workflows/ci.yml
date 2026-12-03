@@ -69,6 +69,11 @@ jobs:
         run: |
           ./tests/Test-SessionHeartbeat.ps1
 
+      - name: Test screenshot visual regression comparison
+        shell: pwsh
+        run: |
+          ./tests/Test-ScreenshotComparison.ps1
+
       - name: Test session history and artifact viewer
         shell: pwsh
         run: |
