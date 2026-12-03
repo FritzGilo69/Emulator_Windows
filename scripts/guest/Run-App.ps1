@@ -19,77 +19,72 @@ $started = Get-Date
 $config = $null
 $scenarioResult = $null
 
-function Save-UiAutomationSnapshot([string]$Name) {
+function Invoke-IsolatedDesktopCapture([string]$Kind, [string]$Name, [datetime]$CaptureDeadline) {
+    $workerResultPath = Join-Path $outputDir ("capture-" + $Kind + "-" + $Name + ".json")
+    $workerConfigPath = Join-Path $outputDir ("capture-" + $Kind + "-" + $Name + "-config.json")
+    $workerScriptPath = Join-Path $PSScriptRoot 'Invoke-DesktopCaptureWorker.ps1'
+    $config = [ordered]@{
+        Kind = $Kind
+        Name = $Name
+        OutputDirectory = $outputDir
+        ScreenshotDirectory = $screenshotDir
+        ResultPath = $workerResultPath
+    }
+    $config | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $workerConfigPath -Encoding UTF8
+    $powershellPath = Join-Path $PSHOME 'powershell.exe'
+    $workerArguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
+        $workerScriptPath + '" -ConfigPath "' + $workerConfigPath + '"'
+    $worker = $null
     try {
-        Add-Type -AssemblyName UIAutomationClient
-        Add-Type -AssemblyName UIAutomationTypes
-        $root = [System.Windows.Automation.AutomationElement]::RootElement
-        $windows = $root.FindAll(
-            [System.Windows.Automation.TreeScope]::Children,
-            [System.Windows.Automation.Condition]::TrueCondition
-        )
-        $snapshot = @()
-        foreach ($window in $windows) {
-            try {
-                $current = $window.Current
-                $windowRecord = [ordered]@{
-                    Name = $current.Name
-                    ProcessId = $current.ProcessId
-                    ControlType = $current.ControlType.ProgrammaticName
-                    AutomationId = $current.AutomationId
-                    ClassName = $current.ClassName
-                    Children = @()
+        $worker = Start-Process -FilePath $powershellPath -ArgumentList $workerArguments -WindowStyle Hidden -PassThru
+        while (-not $worker.HasExited) {
+            if ((Get-Date) -ge $CaptureDeadline) {
+                if ($worker.HasExited) { break }
+                try {
+                    $worker.Kill()
+                    $null = $worker.WaitForExit(2000)
+                } catch {
+                    Write-Warning "Could not stop timed-out desktop capture worker ($Kind): $($_.Exception.Message)"
                 }
-                $controls = $window.FindAll(
-                    [System.Windows.Automation.TreeScope]::Descendants,
-                    [System.Windows.Automation.Condition]::TrueCondition
-                )
-                $limit = [Math]::Min($controls.Count, 500)
-                for ($i = 0; $i -lt $limit; $i++) {
-                    try {
-                        $control = $controls.Item($i).Current
-                        $rect = $control.BoundingRectangle
-                        $windowRecord.Children += [pscustomobject]@{
-                            Name = $control.Name
-                            ProcessId = $control.ProcessId
-                            ControlType = $control.ControlType.ProgrammaticName
-                            AutomationId = $control.AutomationId
-                            ClassName = $control.ClassName
-                            IsEnabled = $control.IsEnabled
-                            IsOffscreen = $control.IsOffscreen
-                            Bounds = @{ X = $rect.X; Y = $rect.Y; Width = $rect.Width; Height = $rect.Height }
-                        }
-                    } catch {}
+                if (-not $worker.HasExited) {
+                    Write-Warning "Desktop capture worker ($Kind) did not exit after termination was requested."
                 }
-                $snapshot += [pscustomobject]$windowRecord
-            } catch {}
+                return $null
+            }
+            $null = $worker.WaitForExit(100)
         }
-        $file = Join-Path $outputDir ($Name + '.json')
-        $snapshot | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $file -Encoding UTF8
-        return $file
+        if ($worker.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $workerResultPath -PathType Leaf)) {
+            Write-Warning "Desktop capture worker ($Kind) failed with exit code $($worker.ExitCode)."
+            return $null
+        }
+        $captureResult = Get-Content -LiteralPath $workerResultPath -Raw | ConvertFrom-Json
+        if ($captureResult.Status -ne 'completed' -or -not $captureResult.Path -or
+            -not (Test-Path -LiteralPath ([string]$captureResult.Path) -PathType Leaf)) {
+            Write-Warning "Desktop capture worker ($Kind) did not produce a valid artifact."
+            return $null
+        }
+        return [string]$captureResult.Path
     } catch {
-        Write-Warning "UI Automation snapshot failed: $($_.Exception.Message)"
+        if ($worker -and -not $worker.HasExited) {
+            try { $worker.Kill(); $null = $worker.WaitForExit(2000) } catch {}
+        }
+        Write-Warning "Desktop capture ($Kind) failed: $($_.Exception.Message)"
         return $null
     }
 }
 
+function Save-UiAutomationSnapshot([string]$Name) {
+    $deadline = if ($script:sessionDeadline) { $script:sessionDeadline } else { (Get-Date).AddSeconds(5) }
+    return Invoke-IsolatedDesktopCapture -Kind 'snapshot' -Name $Name -CaptureDeadline $deadline
+}
+
 function Save-DesktopScreenshot([string]$Name) {
-    try {
-        Add-Type -AssemblyName System.Windows.Forms
-        Add-Type -AssemblyName System.Drawing
-        $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-        $bitmap = New-Object System.Drawing.Bitmap($bounds.Width, $bounds.Height)
-        $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
-        $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
-        $file = Join-Path $screenshotDir ($Name + '.png')
-        $bitmap.Save($file, [System.Drawing.Imaging.ImageFormat]::Png)
-        $graphics.Dispose()
-        $bitmap.Dispose()
-        return $file
-    } catch {
-        Write-Warning "Screenshot capture failed: $($_.Exception.Message)"
-        return $null
+    $deadline = if ($script:sessionDeadline -and (Get-Date) -lt $script:sessionDeadline) {
+        $script:sessionDeadline
+    } else {
+        (Get-Date).AddSeconds(5)
     }
+    return Invoke-IsolatedDesktopCapture -Kind 'screenshot' -Name $Name -CaptureDeadline $deadline
 }
 
 # A PID alone is not a stable process identity: Windows can reuse it after exit.
@@ -270,6 +265,7 @@ try {
     if ([int]$config.TimeoutSeconds -lt 1) { throw 'TimeoutSeconds must be at least 1.' }
     # One wall-clock budget covers staging, launch, UI automation, and app monitoring.
     $sessionDeadline = (Get-Date).AddSeconds([int]$config.TimeoutSeconds)
+    $script:sessionDeadline = $sessionDeadline
     $inputRoot = Split-Path -Parent $ConfigPath
     $sourcePath = Join-Path $inputRoot ([string]$config.AppRelativePath)
     if (-not (Test-Path -LiteralPath $sourcePath -PathType Leaf)) {
