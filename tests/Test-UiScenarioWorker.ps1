@@ -3,8 +3,9 @@ $runnerPath = Join-Path $PSScriptRoot '..\scripts\guest\Run-App.ps1'
 $workerPath = Join-Path $PSScriptRoot '..\scripts\guest\Invoke-UiScenarioWorker.ps1'
 $scenarioPath = Join-Path $PSScriptRoot '..\scripts\guest\Invoke-UiScenario.ps1'
 $captureWorkerPath = Join-Path $PSScriptRoot '..\scripts\guest\Invoke-DesktopCaptureWorker.ps1'
+$launcherPath = Join-Path $PSScriptRoot '..\scripts\Start-WindowsApp.ps1'
 
-foreach ($path in @($runnerPath, $workerPath, $scenarioPath, $captureWorkerPath)) {
+foreach ($path in @($runnerPath, $workerPath, $scenarioPath, $captureWorkerPath, $launcherPath)) {
     $tokens = $null
     $errors = $null
     [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$errors) | Out-Null
@@ -15,6 +16,7 @@ $runner = Get-Content -LiteralPath $runnerPath -Raw
 $worker = Get-Content -LiteralPath $workerPath -Raw
 $scenario = Get-Content -LiteralPath $scenarioPath -Raw
 $captureWorker = Get-Content -LiteralPath $captureWorkerPath -Raw
+$launcher = Get-Content -LiteralPath $launcherPath -Raw
 
 $runnerRequirements = @(
     'Invoke-UiScenarioWorker.ps1',
@@ -60,3 +62,10 @@ if (-not $captureWorker.Contains('AutomationElement]::RootElement') -or
     throw 'Desktop capture worker must implement bounded UI snapshots and screenshots with structured results.'
 }
 Write-Host 'Isolated desktop capture checks passed.'
+
+foreach ($dependency in @('Invoke-UiScenarioWorker.ps1', 'Invoke-DesktopCaptureWorker.ps1')) {
+    if (-not $launcher.Contains($dependency)) {
+        throw "Host launcher does not stage required guest dependency: $dependency"
+    }
+}
+Write-Host 'Guest worker packaging checks passed.'
