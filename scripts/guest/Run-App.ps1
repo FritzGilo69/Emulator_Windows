@@ -138,18 +138,20 @@ function Get-ProcessTreeIds([int[]]$RootIds, [int[]]$KnownIds) {
 
         # Register roots only when they are still the process originally launched.
         foreach ($rootId in $RootIds) {
+            # A root is eligible only if it survived the initial inventory pass.
+            # Once absent/stale, never re-adopt the same numeric PID later.
+            if ([int]$rootId -notin $ids) { continue }
             $root = $byId[[int]$rootId]
-            if ($root) {
-                $ticks = Get-CimProcessStartTicks $root
-                if ($null -ne $ticks) {
-                    if ($script:trackedProcessStartTicks.ContainsKey([int]$rootId) -and
-                        $script:trackedProcessStartTicks[[int]$rootId] -ne $ticks) {
-                        continue
-                    }
-                    $script:trackedProcessStartTicks[[int]$rootId] = $ticks
-                    if ([int]$rootId -notin $ids) { $ids += [int]$rootId }
-                }
+            if (-not $root) { continue }
+            $ticks = Get-CimProcessStartTicks $root
+            if ($null -eq $ticks) { continue }
+            if ($script:trackedProcessStartTicks.ContainsKey([int]$rootId) -and
+                $script:trackedProcessStartTicks[[int]$rootId] -ne $ticks) {
+                $ids = @($ids | Where-Object { [int]$_ -ne [int]$rootId })
+                $script:trackedProcessStartTicks.Remove([int]$rootId)
+                continue
             }
+            $script:trackedProcessStartTicks[[int]$rootId] = $ticks
         }
 
         $changed = $true
@@ -282,6 +284,9 @@ try {
     }
     $processId = $process.Id
     $trackedProcessIds = @([int]$process.Id)
+    # Capture the original root identity immediately, before any startup delay
+    # can allow a short-lived process to exit and Windows to reuse its PID.
+    $trackedProcessIds = Get-ProcessTreeIds -RootIds @([int]$process.Id) -KnownIds $trackedProcessIds
     Start-Sleep -Seconds 3
     $trackedProcessIds = Get-ProcessTreeIds -RootIds @([int]$process.Id) -KnownIds $trackedProcessIds
     $launchScreenshot = Save-DesktopScreenshot '01-after-launch'
@@ -297,7 +302,6 @@ try {
         if ($scenarioResult.Status -ne 'passed') {
             $status = 'ui-test-failed'
             $exitCode = 2
-            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
         }
     }
 
