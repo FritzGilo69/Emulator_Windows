@@ -50,6 +50,9 @@ $captureRequirements = @(
     'Start-Process -FilePath $powershellPath',
     '$worker.Kill()',
     'Desktop capture worker',
+    'Add-CaptureDiagnostic',
+    "Status 'timeout'",
+    'CaptureDiagnostics = @($script:captureDiagnostics)',
     "-Kind 'snapshot'",
     "-Kind 'screenshot'"
 )
