@@ -69,7 +69,7 @@ try {
     $launcher = Get-Content -LiteralPath $launcherPath -Raw
     $guest = Get-Content -LiteralPath $guestPath -Raw
     foreach ($required in @(
-        'Import-Module (Join-Path $PSScriptRoot ''ArtifactManifest.psm1'') -Force",
+        'Import-Module (Join-Path $PSScriptRoot ''ArtifactManifest.psm1'') -Force',
         "app-manifest.json",
         'Test-ArtifactManifest -Root $appInputDir'
     )) {
