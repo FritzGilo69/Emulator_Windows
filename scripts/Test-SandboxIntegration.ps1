@@ -1,0 +1,136 @@
+[CmdletBinding()]
+param(
+    [ValidateRange(60, 1800)][int]$TimeoutSeconds = 240,
+    [string]$Configuration = 'Release'
+)
+
+$ErrorActionPreference = 'Stop'
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$hostReport = & (Join-Path $PSScriptRoot 'Test-Host.ps1')
+if (-not $hostReport.SandboxReady) {
+    throw 'Sandbox integration test requires a supported Windows host with Windows Sandbox enabled and virtualization active.'
+}
+$dotnet = Get-Command dotnet -ErrorAction SilentlyContinue
+if (-not $dotnet) { throw '.NET SDK is required to build the self-contained WinForms integration fixture.' }
+
+$fixtureRoot = Join-Path $repoRoot 'artifacts\sandbox-integration-fixture'
+$projectPath = Join-Path $fixtureRoot 'SandboxIntegrationFixture.csproj'
+$sourcePath = Join-Path $fixtureRoot 'Program.cs'
+$scenarioPath = Join-Path $fixtureRoot 'scenario.json'
+$publishPath = Join-Path $fixtureRoot 'publish'
+New-Item -ItemType Directory -Path $fixtureRoot -Force | Out-Null
+
+$project = @'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+</Project>
+'@
+$source = @'
+using System;
+using System.Drawing;
+using System.Windows.Forms;
+
+ApplicationConfiguration.Initialize();
+var form = new Form
+{
+    Name = "MainWindow",
+    AccessibleName = "MainWindow",
+    Text = "Emulator Windows Sandbox Integration Fixture",
+    StartPosition = FormStartPosition.CenterScreen,
+    ClientSize = new Size(520, 190)
+};
+var searchBox = new TextBox
+{
+    Name = "SearchBox",
+    AccessibleName = "SearchBox",
+    Location = new Point(20, 20),
+    Size = new Size(300, 28),
+    Text = ""
+};
+var searchButton = new Button
+{
+    Name = "SearchButton",
+    AccessibleName = "SearchButton",
+    Text = "Run test",
+    Location = new Point(335, 18),
+    Size = new Size(140, 32)
+};
+var statusLabel = new Label
+{
+    Name = "StatusLabel",
+    AccessibleName = "StatusLabel",
+    Text = "Ready",
+    AutoSize = true,
+    Location = new Point(20, 75)
+};
+searchButton.Click += (_, _) =>
+{
+    statusLabel.Text = "Complete: " + searchBox.Text;
+};
+form.Controls.Add(searchBox);
+form.Controls.Add(searchButton);
+form.Controls.Add(statusLabel);
+Application.Run(form);
+'@
+$scenario = [ordered]@{
+    steps = @(
+        [ordered]@{ action = 'waitFor'; automationId = 'MainWindow'; controlType = 'ControlType.Window'; timeoutMs = 30000 },
+        [ordered]@{ action = 'setValue'; automationId = 'SearchBox'; value = 'sandbox integration passed'; timeoutMs = 15000 },
+        [ordered]@{ action = 'click'; automationId = 'SearchButton'; timeoutMs = 15000 },
+        [ordered]@{ action = 'assertText'; automationId = 'StatusLabel'; contains = 'Complete: sandbox integration passed'; timeoutMs = 15000 },
+        [ordered]@{ action = 'screenshot'; name = 'integration-complete' }
+    )
+}
+$project | Set-Content -LiteralPath $projectPath -Encoding UTF8
+$source | Set-Content -LiteralPath $sourcePath -Encoding UTF8
+$scenario | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $scenarioPath -Encoding UTF8
+
+Write-Host 'Publishing self-contained Windows GUI fixture...' -ForegroundColor Cyan
+& $dotnet.Source publish $projectPath --configuration $Configuration --runtime win-x64 --self-contained true --output $publishPath
+if ($LASTEXITCODE -ne 0) { throw "Fixture publish failed with exit code $LASTEXITCODE." }
+$exePath = Join-Path $publishPath 'SandboxIntegrationFixture.exe'
+if (-not (Test-Path -LiteralPath $exePath -PathType Leaf)) { throw "Published fixture executable was not found: $exePath" }
+
+$sessionRoot = Join-Path $repoRoot 'artifacts\sessions'
+New-Item -ItemType Directory -Path $sessionRoot -Force | Out-Null
+$existingSessions = @{}
+foreach ($folder in Get-ChildItem -LiteralPath $sessionRoot -Directory -ErrorAction SilentlyContinue) {
+    $existingSessions[$folder.FullName] = $true
+}
+
+Write-Host 'Launching the fixture in the visible Windows Sandbox guest...' -ForegroundColor Cyan
+& (Join-Path $PSScriptRoot 'Start-WindowsApp.ps1') -Path $exePath -IncludeSiblingFiles -ScenarioPath $scenarioPath -TimeoutSeconds $TimeoutSeconds -WaitForResult
+$newSessions = @(Get-ChildItem -LiteralPath $sessionRoot -Directory | Where-Object { -not $existingSessions.ContainsKey($_.FullName) } | Sort-Object LastWriteTimeUtc -Descending)
+if ($newSessions.Count -lt 1) { throw 'The launcher did not create a new session folder.' }
+$sessionOutput = Join-Path $newSessions[0].FullName 'output'
+$resultPath = Join-Path $sessionOutput 'result.json'
+if (-not (Test-Path -LiteralPath $resultPath -PathType Leaf)) {
+    throw "Sandbox did not publish result.json. Inspect guest output: $sessionOutput"
+}
+$result = Get-Content -LiteralPath $resultPath -Raw | ConvertFrom-Json
+if ($result.Status -ne 'completed' -or $result.ExitCode -ne 0) {
+    throw "Sandbox fixture did not complete successfully (status=$($result.Status), exit=$($result.ExitCode))."
+}
+if ($result.UiScenarioStatus -ne 'passed' -or [int]$result.UiScenarioFailed -ne 0) {
+    throw "UI Automation scenario did not pass (status=$($result.UiScenarioStatus), failed=$($result.UiScenarioFailed))."
+}
+$screenshots = @(Get-ChildItem -LiteralPath (Join-Path $sessionOutput 'screenshots') -Filter '*.png' -File -ErrorAction SilentlyContinue)
+if ($screenshots.Count -lt 1) { throw 'Sandbox session completed without producing a desktop screenshot.' }
+
+[pscustomobject]@{
+    Status = 'passed'
+    SessionDirectory = $newSessions[0].FullName
+    ResultPath = $resultPath
+    UiScenarioStatus = $result.UiScenarioStatus
+    UiScenarioPassed = $result.UiScenarioPassed
+    UiScenarioFailed = $result.UiScenarioFailed
+    ScreenshotCount = $screenshots.Count
+    AppExecutable = $exePath
+}
