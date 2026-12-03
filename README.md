@@ -1,0 +1,100 @@
+# Emulator Windows
+
+A local-first Windows and web project test bench. It provisions disposable Windows Sandbox sessions for native Windows applications and uses Playwright for browser-based projects.
+
+> **Status:** foundation / MVP scaffold. A full Windows desktop is provided by the host's Windows Sandbox feature; this repository does not pretend to emulate Windows APIs in a browser.
+
+## Goals
+
+- Run user-supplied `.exe` and `.msi` installers in an isolated Windows guest.
+- Keep the guest desktop visible so a human can inspect and interact with the real application UI.
+- Capture process output, exit codes, environment diagnostics, and test artifacts.
+- Run web projects in Chromium, Firefox, and WebKit with screenshots, video, traces, and HTML reports.
+- Make setup requirements and unsupported host configurations explicit.
+
+## Architecture
+
+| Workload | Engine | Result |
+|---|---|---|
+| Windows EXE / MSI | Windows Sandbox (real Windows guest, Hyper-V isolation) | Visible guest desktop, logs, exit status |
+| Web app / website | Playwright Test | Cross-browser checks, screenshots, video, trace |
+| Host readiness | PowerShell diagnostics | OS edition, virtualization feature, Sandbox availability |
+
+Windows Sandbox is available only on supported Windows editions and requires virtualization. The guest is disposable; it is not a replacement for a persistent VM or a hardened malware-analysis environment.
+
+## Quick start
+
+### Native Windows application
+
+On a supported Windows 10/11 host:
+
+1. Enable **Windows Sandbox** in Windows Features and reboot if requested.
+2. Open PowerShell in this repository.
+3. Run:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+.\scripts\Test-Host.ps1
+.\scripts\Start-WindowsApp.ps1 -Path .\samples\YourApp.exe
+```
+
+The launcher creates a session under `artifacts\sessions\`, generates a `.wsb` configuration, and opens the real Windows Sandbox desktop. The guest copies the supplied app from a read-only host share before launching it. Results are written to the session's output share.
+
+For MSI packages:
+
+```powershell
+.\scripts\Start-WindowsApp.ps1 -Path .\samples\YourInstaller.msi -Install
+```
+
+### Web project
+
+```powershell
+npm install
+npx playwright install
+npm run test:web
+```
+
+Set `WEB_BASE_URL` to test an already-running app, or set `WEB_START_COMMAND` to start a local development server before the tests. See `web/playwright.config.ts`.
+
+## Safety model
+
+- The native-app launcher maps the input folder read-only into the guest.
+- Networking is disabled in the generated Windows Sandbox configuration by default.
+- The app is copied into the disposable guest before execution; it is not run directly from the host share.
+- Do not treat Windows Sandbox as a guarantee against every malicious sample. Do not run untrusted software with sensitive host folders mapped.
+- The web runner should target local/test environments. Avoid production accounts and real customer data.
+
+## Repository layout
+
+```text
+scripts/
+  Test-Host.ps1
+  Start-WindowsApp.ps1
+  guest/Run-App.ps1
+web/
+  playwright.config.ts
+  tests/smoke.spec.ts
+artifacts/                 # generated locally; ignored by git
+samples/                   # user-provided test binaries; ignored by git
+```
+
+## Roadmap
+
+- [x] Establish native Windows Sandbox + Playwright architecture.
+- [x] Host readiness diagnostics and disposable EXE/MSI session launcher.
+- [x] Playwright cross-browser smoke harness with failure artifacts.
+- [ ] Add guest-side UI Automation snapshots and structured control actions.
+- [ ] Add session history and artifact viewer.
+- [ ] Add persistent VM backend (Hyper-V / QEMU) for workflows requiring snapshots and long-lived state.
+- [ ] Add CI validation on Windows runners and end-to-end guest tests.
+
+## Research and upstream projects
+
+The design takes inspiration from:
+- [Microsoft Windows Sandbox](https://github.com/microsoft/Windows-Sandbox) — disposable Windows desktop and host isolation.
+- [sandbox-mcp](https://github.com/shanselman/sandbox-mcp) — repeatable Windows Sandbox app deployment and test automation.
+- [App Sandbox](https://github.com/jamesstringer90/appsandbox) — full VM lifecycle, snapshots, and automation API.
+- [Playwright](https://github.com/microsoft/playwright) — browser automation, cross-browser testing, and trace artifacts.
+- [agent-vm](https://github.com/klang-ai/agent-vm) — Windows guest lifecycle and UI automation patterns.
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for backend trade-offs.
