@@ -26,7 +26,8 @@ function Invoke-UiScenario {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)][string]$ScenarioPath,
-        [scriptblock]$ScreenshotAction
+        [scriptblock]$ScreenshotAction,
+        [datetime]$Deadline = [datetime]::MaxValue
     )
 
     Add-Type -AssemblyName UIAutomationClient
@@ -47,6 +48,7 @@ function Invoke-UiScenario {
         $targetName = $null
         $errorMessage = $null
         try {
+            if ((Get-Date) -ge $Deadline) { throw [System.TimeoutException]::new('Session deadline expired before this UI step.') }
             if ($action -eq 'screenshot') {
                 if (-not $ScreenshotAction) { throw 'Screenshot action is unavailable in this session.' }
                 $shotName = if ($step.name) { [string]$step.name } else { 'scenario-{0:D2}' -f $stepNumber }
@@ -55,7 +57,8 @@ function Invoke-UiScenario {
                     throw 'Screenshot capture did not produce an output file.'
                 }
             } else {
-                $deadline = (Get-Date).AddMilliseconds($timeoutMs)
+                $stepDeadline = (Get-Date).AddMilliseconds($timeoutMs)
+                $deadline = if ($Deadline -lt $stepDeadline) { $Deadline } else { $stepDeadline }
                 do {
                     $target = Get-ScenarioElement -Step $step
                     if ($target) { break }
@@ -66,6 +69,7 @@ function Invoke-UiScenario {
                 } while ((Get-Date) -lt $deadline)
 
                 if (-not $target) {
+                    if ((Get-Date) -ge $Deadline) { throw [System.TimeoutException]::new('Session deadline expired while waiting for a UI target.') }
                     throw "Target not found before timeout. Match by automationId, name, controlType, and/or processId."
                 }
 
@@ -114,6 +118,7 @@ function Invoke-UiScenario {
                     default { throw "Unsupported UI action '$action'." }
                 }
             }
+            if ((Get-Date) -gt $Deadline) { throw [System.TimeoutException]::new('Session deadline expired while executing this UI step.') }
             $results.Add([pscustomobject]@{
                 Step = $stepNumber
                 Action = $action
@@ -138,9 +143,10 @@ function Invoke-UiScenario {
         }
     }
 
+    $timedOut = (Get-Date) -ge $Deadline -or @($results | Where-Object { $_.Error -like 'Session deadline expired*' }).Count -gt 0
     $failed = @($results | Where-Object Status -eq 'failed').Count -gt 0
     [pscustomobject]@{
-        Status = if ($failed) { 'failed' } else { 'passed' }
+        Status = if ($timedOut) { 'timeout' } elseif ($failed) { 'failed' } else { 'passed' }
         Total = $results.Count
         Passed = @($results | Where-Object Status -eq 'passed').Count
         Failed = @($results | Where-Object Status -eq 'failed').Count
