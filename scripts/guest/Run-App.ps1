@@ -15,6 +15,60 @@ $processId = $null
 $started = Get-Date
 $config = $null
 
+function Save-UiAutomationSnapshot([string]$Name) {
+    try {
+        Add-Type -AssemblyName UIAutomationClient
+        Add-Type -AssemblyName UIAutomationTypes
+        $root = [System.Windows.Automation.AutomationElement]::RootElement
+        $windows = $root.FindAll(
+            [System.Windows.Automation.TreeScope]::Children,
+            [System.Windows.Automation.Condition]::TrueCondition
+        )
+        $snapshot = @()
+        foreach ($window in $windows) {
+            try {
+                $current = $window.Current
+                $windowRecord = [ordered]@{
+                    Name = $current.Name
+                    ProcessId = $current.ProcessId
+                    ControlType = $current.ControlType.ProgrammaticName
+                    AutomationId = $current.AutomationId
+                    ClassName = $current.ClassName
+                    Children = @()
+                }
+                $controls = $window.FindAll(
+                    [System.Windows.Automation.TreeScope]::Descendants,
+                    [System.Windows.Automation.Condition]::TrueCondition
+                )
+                $limit = [Math]::Min($controls.Count, 500)
+                for ($i = 0; $i -lt $limit; $i++) {
+                    try {
+                        $control = $controls.Item($i).Current
+                        $rect = $control.BoundingRectangle
+                        $windowRecord.Children += [pscustomobject]@{
+                            Name = $control.Name
+                            ProcessId = $control.ProcessId
+                            ControlType = $control.ControlType.ProgrammaticName
+                            AutomationId = $control.AutomationId
+                            ClassName = $control.ClassName
+                            IsEnabled = $control.IsEnabled
+                            IsOffscreen = $control.IsOffscreen
+                            Bounds = @{ X = $rect.X; Y = $rect.Y; Width = $rect.Width; Height = $rect.Height }
+                        }
+                    } catch {}
+                }
+                $snapshot += [pscustomobject]$windowRecord
+            } catch {}
+        }
+        $file = Join-Path $outputDir ($Name + '.json')
+        $snapshot | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $file -Encoding UTF8
+        return $file
+    } catch {
+        Write-Warning "UI Automation snapshot failed: $($_.Exception.Message)"
+        return $null
+    }
+}
+
 function Save-DesktopScreenshot([string]$Name) {
     try {
         Add-Type -AssemblyName System.Windows.Forms
@@ -57,6 +111,7 @@ try {
     $processId = $process.Id
     Start-Sleep -Seconds 3
     $launchScreenshot = Save-DesktopScreenshot '01-after-launch'
+    $launchUiSnapshot = Save-UiAutomationSnapshot 'ui-01-after-launch'
 
     $timeoutMs = [int]$config.TimeoutSeconds * 1000
     if (-not $process.WaitForExit($timeoutMs)) {
@@ -74,6 +129,7 @@ try {
     $exitCode = 1
 } finally {
     $finalScreenshot = Save-DesktopScreenshot '02-final'
+    $finalUiSnapshot = Save-UiAutomationSnapshot 'ui-02-final'
     $crashEvents = @()
     try {
         $crashEvents = @(Get-WinEvent -FilterHashtable @{
@@ -96,6 +152,7 @@ try {
         FinishedAtUtc = (Get-Date).ToUniversalTime().ToString('o')
         GuestComputerName = $env:COMPUTERNAME
         Screenshots = @($launchScreenshot, $finalScreenshot) | Where-Object { $_ }
+        UiAutomationSnapshots = @($launchUiSnapshot, $finalUiSnapshot) | Where-Object { $_ }
         ApplicationEventCount = @($crashEvents).Count
     }
     $result | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $resultPath -Encoding UTF8
