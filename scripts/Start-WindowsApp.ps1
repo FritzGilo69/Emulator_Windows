@@ -6,6 +6,8 @@ param(
 
     [switch]$Install,
 
+    [switch]$IncludeSiblingFiles,
+
     [string]$Arguments = '',
 
     [ValidateRange(30, 7200)]
@@ -44,6 +46,8 @@ Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'guest\Run-App.ps1') -Destinatio
 $config = [ordered]@{
     SessionId = $sessionId
     AppFileName = $appName
+    AppRelativePath = $appRelativePath
+    IncludeSiblingFiles = [bool]$IncludeSiblingFiles
     Install = [bool]$Install
     Arguments = $Arguments
     TimeoutSeconds = $TimeoutSeconds
