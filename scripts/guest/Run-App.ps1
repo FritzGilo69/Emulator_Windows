@@ -92,19 +92,80 @@ function Save-DesktopScreenshot([string]$Name) {
     }
 }
 
+# A PID alone is not a stable process identity: Windows can reuse it after exit.
+# Keep the CIM creation timestamp beside every tracked PID and revalidate before
+# waiting for or terminating a process.
+$script:trackedProcessStartTicks = @{}
+
+function Get-CimProcessStartTicks($Item) {
+    if (-not $Item.CreationDate) { return $null }
+    try {
+        return [System.Management.ManagementDateTimeConverter]::ToDateTime(
+            [string]$Item.CreationDate
+        ).ToUniversalTime().Ticks
+    } catch {
+        return $null
+    }
+}
+
 function Get-ProcessTreeIds([int[]]$RootIds, [int[]]$KnownIds) {
     $ids = @($KnownIds | Select-Object -Unique)
     try {
         $all = @(Get-CimInstance -ClassName Win32_Process -ErrorAction Stop)
+        $byId = @{}
+        foreach ($item in $all) {
+            $candidate = [int]$item.ProcessId
+            $byId[$candidate] = $item
+        }
+
+        # Discard stale identities before discovering descendants. Never adopt a
+        # process that merely happens to have reused a previously tracked PID.
+        foreach ($id in @($ids)) {
+            $current = $byId[[int]$id]
+            $currentTicks = if ($current) { Get-CimProcessStartTicks $current } else { $null }
+            $knownTicks = $script:trackedProcessStartTicks[[int]$id]
+            if ($null -eq $currentTicks -or
+                ($null -ne $knownTicks -and $currentTicks -ne $knownTicks)) {
+                $ids = @($ids | Where-Object { [int]$_ -ne [int]$id })
+                $script:trackedProcessStartTicks.Remove([int]$id)
+            } elseif ($null -eq $knownTicks) {
+                $script:trackedProcessStartTicks[[int]$id] = $currentTicks
+            }
+        }
+
+        # Register roots only when they are still the process originally launched.
+        foreach ($rootId in $RootIds) {
+            $root = $byId[[int]$rootId]
+            if ($root) {
+                $ticks = Get-CimProcessStartTicks $root
+                if ($null -ne $ticks) {
+                    if ($script:trackedProcessStartTicks.ContainsKey([int]$rootId) -and
+                        $script:trackedProcessStartTicks[[int]$rootId] -ne $ticks) {
+                        continue
+                    }
+                    $script:trackedProcessStartTicks[[int]$rootId] = $ticks
+                    if ([int]$rootId -notin $ids) { $ids += [int]$rootId }
+                }
+            }
+        }
+
         $changed = $true
         while ($changed) {
             $changed = $false
             foreach ($item in $all) {
                 $candidate = [int]$item.ProcessId
-                if ($candidate -notin $ids -and [int]$item.ParentProcessId -in $ids) {
-                    $ids += $candidate
-                    $changed = $true
+                $parentId = [int]$item.ParentProcessId
+                if ($candidate -in $ids -or $parentId -notin $ids) { continue }
+                $childTicks = Get-CimProcessStartTicks $item
+                $parentTicks = $script:trackedProcessStartTicks[$parentId]
+                # A child cannot predate its current parent. This rejects the
+                # common stale-parent-PID reuse case.
+                if ($null -eq $childTicks -or $null -eq $parentTicks -or $childTicks -lt $parentTicks) {
+                    continue
                 }
+                $script:trackedProcessStartTicks[$candidate] = $childTicks
+                $ids += $candidate
+                $changed = $true
             }
         }
     } catch {
@@ -116,7 +177,18 @@ function Get-ProcessTreeIds([int[]]$RootIds, [int[]]$KnownIds) {
 function Get-ActiveTrackedProcessIds([int[]]$Ids) {
     $active = @()
     foreach ($id in $Ids) {
-        if (Get-Process -Id $id -ErrorAction SilentlyContinue) { $active += [int]$id }
+        try {
+            $process = Get-CimInstance -ClassName Win32_Process -Filter "ProcessId = $([int]$id)" -ErrorAction Stop
+            $ticks = if ($process) { Get-CimProcessStartTicks $process } else { $null }
+            $knownTicks = $script:trackedProcessStartTicks[[int]$id]
+            if ($process -and $null -ne $ticks -and $null -ne $knownTicks -and $ticks -eq $knownTicks) {
+                $active += [int]$id
+            } else {
+                $script:trackedProcessStartTicks.Remove([int]$id)
+            }
+        } catch {
+            $script:trackedProcessStartTicks.Remove([int]$id)
+        }
     }
     return $active
 }
@@ -156,7 +228,18 @@ function Stop-TrackedProcessTree([int[]]$Ids) {
         [pscustomobject]@{ Id = [int]$id; Depth = $depth }
     }
     foreach ($entry in @($ordered | Sort-Object -Property Depth -Descending)) {
-        Stop-Process -Id $entry.Id -Force -ErrorAction SilentlyContinue
+        try {
+            $current = Get-CimInstance -ClassName Win32_Process -Filter "ProcessId = $($entry.Id)" -ErrorAction Stop
+            $currentTicks = if ($current) { Get-CimProcessStartTicks $current } else { $null }
+            $knownTicks = $script:trackedProcessStartTicks[[int]$entry.Id]
+            if ($current -and $null -ne $currentTicks -and $null -ne $knownTicks -and $currentTicks -eq $knownTicks) {
+                Stop-Process -Id $entry.Id -Force -ErrorAction SilentlyContinue
+            } else {
+                Write-Verbose "Skipping PID $($entry.Id): process identity changed or process exited."
+            }
+        } catch {
+            Write-Verbose "Skipping PID $($entry.Id): identity could not be verified."
+        }
     }
 }
 
@@ -282,6 +365,7 @@ try {
         ExitCode = $exitCode
         ProcessId = $processId
         TrackedProcessIds = @($trackedProcessIds)
+        TrackedProcessIdentities = @($script:trackedProcessStartTicks.GetEnumerator() | ForEach-Object { [pscustomobject]@{ ProcessId = [int]$_.Key; StartTimeUtcTicks = [long]$_.Value } })
         LaunchProcessExitedAtUtc = $launchProcessExitedAtUtc
         ShutdownAction = $shutdownAction
         StartedAtUtc = $started.ToUniversalTime().ToString('o')
