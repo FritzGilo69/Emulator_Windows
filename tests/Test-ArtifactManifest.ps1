@@ -69,16 +69,16 @@ try {
     $launcher = Get-Content -LiteralPath $launcherPath -Raw
     $guest = Get-Content -LiteralPath $guestPath -Raw
     foreach ($required in @(
-        "Import-Module (Join-Path \$PSScriptRoot 'ArtifactManifest.psm1') -Force",
+        "Import-Module (Join-Path $PSScriptRoot 'ArtifactManifest.psm1') -Force",
         "app-manifest.json",
-        'Test-ArtifactManifest -Root \$appInputDir'
+        'Test-ArtifactManifest -Root $appInputDir'
     )) {
         if (-not $launcher.Contains($required)) { throw "Host launcher does not enforce staging integrity: $required" }
     }
     foreach ($required in @(
-        "Import-Module (Join-Path \$inputRoot 'ArtifactManifest.psm1') -Force",
-        'Test-ArtifactManifest -Root \$sourceAppDir',
-        'Test-ArtifactManifest -Root \$guestAppDir',
+        "Import-Module (Join-Path $inputRoot 'ArtifactManifest.psm1') -Force",
+        'Test-ArtifactManifest -Root $sourceAppDir',
+        'Test-ArtifactManifest -Root $guestAppDir',
         'AppManifestVerified'
     )) {
         if (-not $guest.Contains($required)) { throw "Guest runner does not enforce staging integrity: $required" }
