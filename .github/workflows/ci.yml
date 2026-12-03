@@ -44,6 +44,19 @@ jobs:
             }
           }
 
+      - name: Validate sample UI scenario
+        shell: pwsh
+        run: |
+          $null = & ./scripts/Test-UiScenario.ps1 -Path ./samples/ui-scenario.example.json
+
+      - name: Exercise Node project build runner
+        shell: pwsh
+        run: |
+          ./scripts/Build-Project.ps1 -Path ./tests/fixtures/node-project/package.json
+          if (-not (Test-Path ./tests/fixtures/node-project/dist/build.txt)) {
+            throw 'Build fixture did not produce its expected output.'
+          }
+
       - name: Install Node dependencies
         run: npm install
 
