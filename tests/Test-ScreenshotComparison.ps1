@@ -1,0 +1,53 @@
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Drawing
+$root = Join-Path $env:TEMP ('emulator-visual-diff-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $root -Force | Out-Null
+$baseline = Join-Path $root 'baseline.png'
+$identical = Join-Path $root 'identical.png'
+$changed = Join-Path $root 'changed.png'
+$wrongSize = Join-Path $root 'wrong-size.png'
+try {
+    $baseBitmap = [System.Drawing.Bitmap]::new(16, 16)
+    $sameBitmap = [System.Drawing.Bitmap]::new(16, 16)
+    $changedBitmap = [System.Drawing.Bitmap]::new(16, 16)
+    $smallBitmap = [System.Drawing.Bitmap]::new(8, 8)
+    try {
+        foreach ($bitmap in @($baseBitmap, $sameBitmap, $changedBitmap, $smallBitmap)) {
+            $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+            try { $graphics.Clear([System.Drawing.Color]::White) } finally { $graphics.Dispose() }
+        }
+        $changedBitmap.SetPixel(4, 7, [System.Drawing.Color]::Black)
+        $baseBitmap.Save($baseline, [System.Drawing.Imaging.ImageFormat]::Png)
+        $sameBitmap.Save($identical, [System.Drawing.Imaging.ImageFormat]::Png)
+        $changedBitmap.Save($changed, [System.Drawing.Imaging.ImageFormat]::Png)
+        $smallBitmap.Save($wrongSize, [System.Drawing.Imaging.ImageFormat]::Png)
+    } finally {
+        $baseBitmap.Dispose(); $sameBitmap.Dispose(); $changedBitmap.Dispose(); $smallBitmap.Dispose()
+    }
+
+    $sameOutput = & (Join-Path $PSScriptRoot '..\scripts\Compare-Screenshots.ps1') -BaselinePath $baseline -CurrentPath $identical -OutputDirectory (Join-Path $root 'same')
+    if ($sameOutput.Status -ne 'passed' -or $sameOutput.ChangedPixels -ne 0) {
+        throw 'Identical screenshots must pass with zero changed pixels.'
+    }
+    if (-not (Test-Path -LiteralPath $sameOutput.DiffImagePath -PathType Leaf)) {
+        throw 'Visual diff image was not generated for identical screenshots.'
+    }
+
+    $changedOutput = & (Join-Path $PSScriptRoot '..\scripts\Compare-Screenshots.ps1') -BaselinePath $baseline -CurrentPath $changed -OutputDirectory (Join-Path $root 'changed-report') -MaxChangedPixelPercent 0.1
+    if ($changedOutput.Status -ne 'regression' -or $changedOutput.ChangedPixels -ne 1) {
+        throw "One changed pixel should be reported as a regression; got $($changedOutput | ConvertTo-Json -Compress)."
+    }
+    $report = Get-Content -LiteralPath (Join-Path $root 'changed-report\visual-diff.json') -Raw | ConvertFrom-Json
+    if ($report.ChangedPixels -ne 1 -or $report.Status -ne 'regression') {
+        throw 'Structured visual regression report is incomplete.'
+    }
+
+    $sizeRejected = $false
+    try {
+        $null = & (Join-Path $PSScriptRoot '..\scripts\Compare-Screenshots.ps1') -BaselinePath $baseline -CurrentPath $wrongSize -OutputDirectory (Join-Path $root 'wrong-size')
+    } catch { $sizeRejected = $true }
+    if (-not $sizeRejected) { throw 'Different screenshot dimensions must be rejected.' }
+    Write-Host 'Screenshot visual regression fixture tests passed.'
+} finally {
+    Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+}
