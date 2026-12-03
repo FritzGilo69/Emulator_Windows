@@ -4,6 +4,7 @@
 
 The Windows CI workflow:
 - Parses every PowerShell script with the PowerShell language parser.
+- Builds the self-contained WinForms Sandbox fixture and validates its generated five-step UI Automation scenario in `-ValidateOnly` mode without starting a guest.
 - Installs the pinned-range npm development dependencies.
 - Installs Chromium, Firefox, and WebKit.
 - Runs TypeScript strict type-checking.
@@ -30,7 +31,7 @@ On a supported Windows 10/11 Pro, Enterprise, or Education host with Windows San
 .\\scripts\\Test-SandboxIntegration.ps1
 ```
 
-This builds a self-contained WinForms fixture, starts it in the visible disposable guest, and exercises the real desktop with a UI Automation scenario (wait for the form, set a text field, click a button, assert the updated label, and capture a screenshot). The harness validates the guest result JSON, zero exit code, passing scenario, and screenshot artifacts. It leaves the complete session evidence under `artifacts/sessions/` for inspection. This test must be run on a Sandbox-capable Windows host; standard hosted CI does not boot a Windows Sandbox guest.
+This builds a self-contained WinForms fixture, validates its generated UI Automation scenario, starts it in the visible disposable guest, and exercises the real desktop with a UI Automation scenario (wait for the form, set a text field, click a button, assert the updated label, and capture a screenshot). The harness validates the guest result JSON, zero exit code, passing scenario, and screenshot artifacts. It leaves the complete session evidence under `artifacts/sessions/` for inspection. For fixture compilation and scenario-schema validation only, run `./scripts/Test-SandboxIntegration.ps1 -ValidateOnly`; this does not require Windows Sandbox and is included in CI. The full test must be run on a Sandbox-capable Windows host; standard hosted CI does not boot a Windows Sandbox guest.
 
 ## Native Windows manual integration checks
 
