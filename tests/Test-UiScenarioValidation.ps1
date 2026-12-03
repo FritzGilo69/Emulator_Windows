@@ -14,6 +14,8 @@ function Assert-ScenarioRejected {
 try {
     Set-Content -LiteralPath $validPath -Value '{"steps":[{"action":"assertText","automationId":"status","contains":"Ready","timeoutMs":5000,"controlType":"ControlType.Text","processId":1234}]}' -Encoding UTF8
     $null = & $validator -Path $validPath
+    Set-Content -LiteralPath $validPath -Value '{"steps":[{"action":"assertText","name":"ReadyLabel","equals":"Ready"}]}' -Encoding UTF8
+    $null = & $validator -Path $validPath
     Assert-ScenarioRejected '{"steps":[]}' 'empty steps'
     Assert-ScenarioRejected '{"steps":[{"action":"click"}]}' 'missing target'
     Assert-ScenarioRejected '{"steps":[{"action":"waitFor","name":"Ready","timeoutMs":"fast"}]}' 'non-numeric timeout'
