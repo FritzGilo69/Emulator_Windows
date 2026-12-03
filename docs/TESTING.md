@@ -22,6 +22,16 @@ For UI Automation, launch a known-good test application with a scenario that:
 
 Confirm `ui-scenario-results.json` reports each step and that a failed assertion returns a nonzero session exit code. UIA patterns vary by application framework; a control that does not expose the requested pattern must fail explicitly rather than guessing screen coordinates.
 
+## Native Windows end-to-end integration test
+
+On a supported Windows 10/11 Pro, Enterprise, or Education host with Windows Sandbox enabled, firmware virtualization active, and the .NET 8 SDK installed, run:
+
+```powershell
+.\\scripts\\Test-SandboxIntegration.ps1
+```
+
+This builds a self-contained WinForms fixture, starts it in the visible disposable guest, and exercises the real desktop with a UI Automation scenario (wait for the form, set a text field, click a button, assert the updated label, and capture a screenshot). The harness validates the guest result JSON, zero exit code, passing scenario, and screenshot artifacts. It leaves the complete session evidence under `artifacts/sessions/` for inspection. This test must be run on a Sandbox-capable Windows host; standard hosted CI does not boot a Windows Sandbox guest.
+
 ## Native Windows manual integration checks
 
 Run these on a supported Windows 10/11 Pro, Enterprise, or Education host with Windows Sandbox enabled and firmware virtualization active.
