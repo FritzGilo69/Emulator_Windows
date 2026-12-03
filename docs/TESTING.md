@@ -73,7 +73,13 @@ The Windows CI workflow has passed PowerShell syntax parsing, TypeScript strict 
 
 ## Screenshot visual regression
 
-Use a checked-in or otherwise controlled known-good PNG as the baseline, then compare a new guest screenshot:
+Register a known-good PNG as a versioned baseline. The command records image dimensions, SHA-256, app version, theme, and display DPI in a sidecar JSON file. Existing names are protected unless `-Overwrite` is explicitly supplied:
+
+```powershell
+.\\scripts\\Save-ScreenshotBaseline.ps1 -SourcePath .\\artifacts\\sessions\\SESSION_ID\\screenshots\\02-final.png -BaselineName main-window -AppVersion 1.2.0 -Theme dark -Dpi 96
+```
+
+Then compare a new guest screenshot against the stored baseline:
 
 ```powershell
 .\scripts\Compare-Screenshots.ps1 -BaselinePath .\baselines\main-window.png -CurrentPath .\artifacts\sessions\SESSION_ID\screenshots\02-final.png -OutputDirectory .\artifacts\visual-regression -PixelThreshold 20 -MaxChangedPixelPercent 1 -IgnoreRegion '0,0,160,40'
