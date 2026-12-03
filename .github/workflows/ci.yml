@@ -49,6 +49,11 @@ jobs:
         run: |
           $null = & ./scripts/Test-UiScenario.ps1 -Path ./samples/ui-scenario.example.json
 
+      - name: Test UI scenario validator rejection cases
+        shell: pwsh
+        run: |
+          ./tests/Test-UiScenarioValidation.ps1
+
       - name: Exercise Node project build runner
         shell: pwsh
         run: |
