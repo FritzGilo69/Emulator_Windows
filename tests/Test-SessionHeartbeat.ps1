@@ -22,7 +22,7 @@ foreach ($required in @(
     if (-not $runner.Contains($required)) { throw "Guest heartbeat implementation is missing: $required" }
 }
 foreach ($required in @(
-    "Join-Path $outputDir 'session-status.json'",
+    'Join-Path `$outputDir 'session-status.json'',
     '$heartbeat.ActiveProcessIds',
     'Guest: {0}',
     'PollIntervalSeconds'
