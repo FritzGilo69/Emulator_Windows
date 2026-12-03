@@ -41,7 +41,7 @@ Playwright runs the actual site in Chromium, Firefox, and WebKit. It provides is
 5. Open the sandbox and run the guest script.
 6. Copy the app into the guest's temporary directory and launch/install it.
 7. Write a structured JSON result and transcript to the writable output share.
-8. Preserve artifacts on the host for review.
+8. Preserve artifacts on the host for review. The optional `-WaitForResult` host mode polls for `result.json`, parses the guest outcome, and prints the result and transcript locations.
 
 ## Security boundaries
 
