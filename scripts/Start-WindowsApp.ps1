@@ -49,16 +49,28 @@ $outputDir = Join-Path $sessionRoot 'output'
 New-Item -ItemType Directory -Force -Path $inputDir, $outputDir | Out-Null
 
 $appName = [IO.Path]::GetFileName($source)
-$appRelativePath = $appName
+$appInputDir = Join-Path $inputDir 'app'
+New-Item -ItemType Directory -Force -Path $appInputDir | Out-Null
+$sourceItem = Get-Item -LiteralPath $source -Force
+if ($sourceItem.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+    throw 'Application input cannot be a reparse point or symbolic link.'
+}
 if ($IncludeSiblingFiles) {
-    $appInputDir = Join-Path $inputDir 'app'
-    New-Item -ItemType Directory -Force -Path $appInputDir | Out-Null
+    foreach ($item in Get-ChildItem -LiteralPath (Split-Path -Parent $source) -Force) {
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            throw "Sibling application content cannot contain reparse points: $($item.FullName)"
+        }
+    }
     Get-ChildItem -LiteralPath (Split-Path -Parent $source) -Force |
         Copy-Item -Destination $appInputDir -Recurse -Force
-    $appRelativePath = Join-Path 'app' $appName
 } else {
-    Copy-Item -LiteralPath $source -Destination (Join-Path $inputDir $appName)
+    Copy-Item -LiteralPath $source -Destination (Join-Path $appInputDir $appName)
 }
+$appRelativePath = Join-Path 'app' $appName
+Import-Module (Join-Path $PSScriptRoot 'ArtifactManifest.psm1') -Force
+$appManifest = New-ArtifactManifest -Root $appInputDir
+$appManifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $inputDir 'app-manifest.json') -Encoding UTF8
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'ArtifactManifest.psm1') -Destination (Join-Path $inputDir 'ArtifactManifest.psm1')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'guest\Run-App.ps1') -Destination (Join-Path $inputDir 'Run-App.ps1')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'guest\Invoke-UiScenario.ps1') -Destination (Join-Path $inputDir 'Invoke-UiScenario.ps1')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'guest\Invoke-UiScenarioWorker.ps1') -Destination (Join-Path $inputDir 'Invoke-UiScenarioWorker.ps1')
@@ -75,6 +87,7 @@ $config = [ordered]@{
     SessionId = $sessionId
     AppFileName = $appName
     AppRelativePath = $appRelativePath
+    AppManifestFileName = 'app-manifest.json'
     IncludeSiblingFiles = [bool]$IncludeSiblingFiles
     NetworkingEnabled = [bool]$EnableNetworking
     ScenarioFileName = $scenarioFileName
