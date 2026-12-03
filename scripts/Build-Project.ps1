@@ -13,7 +13,7 @@ $source = (Resolve-Path -LiteralPath $Path).Path
 if (Test-Path -LiteralPath $source -PathType Container) {
     $solution = Get-ChildItem -LiteralPath $source -Filter *.slnx -File | Select-Object -First 1
     if (-not $solution) { $solution = Get-ChildItem -LiteralPath $source -Filter *.sln -File | Select-Object -First 1 }
-    $project = Get-ChildItem -LiteralPath $source -Filter *.csproj -File | Select-Object -First 1
+    $project = Get-ChildItem -LiteralPath $source -Include *.csproj,*.vbproj,*.fsproj,*.vcxproj -File | Select-Object -First 1
     $package = Join-Path $source 'package.json'
     if ($solution) { $source = $solution.FullName }
     elseif ($project) { $source = $project.FullName }
@@ -37,11 +37,43 @@ $commandOutput = @()
 
 Push-Location $projectRoot
 try {
+    function Get-MSBuildExecutable {
+        $command = Get-Command msbuild.exe -ErrorAction SilentlyContinue
+        if ($command) { return $command.Source }
+        $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+        if (Test-Path -LiteralPath $vswhere) {
+            $found = & $vswhere -latest -products '*' -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
+            if ($found -and (Test-Path -LiteralPath $found)) { return $found }
+        }
+        throw 'MSBuild was not found. Install Visual Studio Build Tools with the MSBuild workload.'
+    }
+
     switch ($extension) {
-        { $_ -in '.sln', '.slnx', '.csproj' } {
+        { $_ -in '.sln', '.slnx' } {
+            $hasCppProject = Select-String -LiteralPath $source -Pattern '\.vcxproj' -Quiet
+            if ($hasCppProject) {
+                $kind = 'msbuild'
+                $msbuild = Get-MSBuildExecutable
+                $commandOutput = @(& $msbuild $source /restore /m "/p:Configuration=$Configuration" 2>&1)
+            } else {
+                $kind = 'dotnet'
+                if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) { throw '.NET SDK was not found. Install the .NET SDK and retry.' }
+                $commandOutput = @(& dotnet build $source --configuration $Configuration 2>&1)
+            }
+            $exitCode = $LASTEXITCODE
+            break
+        }
+        { $_ -in '.csproj', '.vbproj', '.fsproj' } {
             $kind = 'dotnet'
             if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) { throw '.NET SDK was not found. Install the .NET SDK and retry.' }
             $commandOutput = @(& dotnet build $source --configuration $Configuration 2>&1)
+            $exitCode = $LASTEXITCODE
+            break
+        }
+        '.vcxproj' {
+            $kind = 'msbuild'
+            $msbuild = Get-MSBuildExecutable
+            $commandOutput = @(& $msbuild $source /restore /m "/p:Configuration=$Configuration" 2>&1)
             $exitCode = $LASTEXITCODE
             break
         }
@@ -63,7 +95,7 @@ try {
             $exitCode = $LASTEXITCODE
             break
         }
-        default { throw "Unsupported project file '$source'. Supported inputs: .sln, .csproj, package.json, or a project folder." }
+        default { throw "Unsupported project file '$source'. Supported inputs: .sln, .slnx, .csproj, .vbproj, .fsproj, .vcxproj, package.json, or a project folder." }
     }
 } catch {
     $commandOutput += $_.Exception.Message
