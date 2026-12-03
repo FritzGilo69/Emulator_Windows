@@ -43,7 +43,7 @@ The launcher creates a session under `artifacts\sessions\`, generates a `.wsb` c
 For apps that need companion DLLs, configuration files, or other files from their build output directory, add `-IncludeSiblingFiles` so the complete containing folder is staged into the guest:
 
 ```powershell
-.\scripts\Start-WindowsApp.ps1 -Path .\\build\\MyApp.exe -IncludeSiblingFiles
+.\scripts\Start-WindowsApp.ps1 -Path .\build\MyApp.exe -IncludeSiblingFiles
 ```
 
 For MSI packages:
