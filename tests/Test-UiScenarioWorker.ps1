@@ -2,8 +2,9 @@ $ErrorActionPreference = 'Stop'
 $runnerPath = Join-Path $PSScriptRoot '..\scripts\guest\Run-App.ps1'
 $workerPath = Join-Path $PSScriptRoot '..\scripts\guest\Invoke-UiScenarioWorker.ps1'
 $scenarioPath = Join-Path $PSScriptRoot '..\scripts\guest\Invoke-UiScenario.ps1'
+$captureWorkerPath = Join-Path $PSScriptRoot '..\scripts\guest\Invoke-DesktopCaptureWorker.ps1'
 
-foreach ($path in @($runnerPath, $workerPath, $scenarioPath)) {
+foreach ($path in @($runnerPath, $workerPath, $scenarioPath, $captureWorkerPath)) {
     $tokens = $null
     $errors = $null
     [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$errors) | Out-Null
@@ -13,6 +14,7 @@ foreach ($path in @($runnerPath, $workerPath, $scenarioPath)) {
 $runner = Get-Content -LiteralPath $runnerPath -Raw
 $worker = Get-Content -LiteralPath $workerPath -Raw
 $scenario = Get-Content -LiteralPath $scenarioPath -Raw
+$captureWorker = Get-Content -LiteralPath $captureWorkerPath -Raw
 
 $runnerRequirements = @(
     'Invoke-UiScenarioWorker.ps1',
@@ -39,3 +41,22 @@ if (-not $scenario.Contains('[datetime]$Deadline = [datetime]::MaxValue')) {
     throw 'UI scenario function must accept a deadline while retaining backward compatibility.'
 }
 Write-Host 'UI scenario worker isolation checks passed.'
+
+
+$captureRequirements = @(
+    'Invoke-DesktopCaptureWorker.ps1',
+    'Start-Process -FilePath $powershellPath',
+    '$worker.Kill()',
+    'Desktop capture worker',
+    "Kind = 'snapshot'",
+    "Kind = 'screenshot'"
+)
+foreach ($required in $captureRequirements) {
+    if (-not $runner.Contains($required)) { throw "Guest runner is missing isolated capture behavior: $required" }
+}
+if (-not $captureWorker.Contains('AutomationElement]::RootElement') -or
+    -not $captureWorker.Contains('CopyFromScreen') -or
+    -not $captureWorker.Contains('Status = ''completed''')) {
+    throw 'Desktop capture worker must implement bounded UI snapshots and screenshots with structured results.'
+}
+Write-Host 'Isolated desktop capture checks passed.'
