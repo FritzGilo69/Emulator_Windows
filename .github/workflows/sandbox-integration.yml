@@ -42,7 +42,7 @@ jobs:
       - name: Run visible Windows guest integration
         shell: pwsh
         env:
-          TEST_TIMEOUT_SECONDS: \${{ inputs.timeout_seconds }}
+          TEST_TIMEOUT_SECONDS: ${{ inputs.timeout_seconds }}
         run: |
           ./scripts/Test-SandboxIntegration.ps1 -TimeoutSeconds ([int]$env:TEST_TIMEOUT_SECONDS)
 
