@@ -5,6 +5,7 @@ param(
     [string]$OutputDirectory = (Join-Path (Get-Location) 'artifacts\visual-regression'),
     [ValidateRange(0,255)][int]$PixelThreshold = 20,
     [ValidateRange(0,100)][double]$MaxChangedPixelPercent = 1,
+    [string[]]$IgnoreRegion = @(),
     [switch]$FailOnRegression
 )
 
@@ -47,6 +48,23 @@ try {
     $currentData = $current.LockBits($rect, [System.Drawing.Imaging.ImageLockMode]::ReadOnly, $format)
     $diffData = $diff.LockBits($rect, [System.Drawing.Imaging.ImageLockMode]::WriteOnly, $format)
 
+    $regions = @()
+    foreach ($regionText in $IgnoreRegion) {
+        $parts = $regionText -split ','
+        if ($parts.Count -ne 4) { throw "Invalid ignore region '$regionText'. Expected x,y,width,height." }
+        $values = @()
+        foreach ($part in $parts) {
+            $parsed = 0
+            if (-not [int]::TryParse($part.Trim(), [ref]$parsed)) { throw "Invalid ignore region '$regionText'. Coordinates must be integers." }
+            $values += $parsed
+        }
+        if ($values[0] -lt 0 -or $values[1] -lt 0 -or $values[2] -le 0 -or $values[3] -le 0 -or
+            ($values[0] + $values[2]) -gt $baseline.Width -or ($values[1] + $values[3]) -gt $baseline.Height) {
+            throw "Ignore region '$regionText' is outside the screenshot or has a non-positive size."
+        }
+        $regions += [pscustomobject]@{ X = $values[0]; Y = $values[1]; Width = $values[2]; Height = $values[3] }
+    }
+
     $rowBytes = $baseline.Width * 4
     $baselineBytes = [byte[]]::new($rowBytes * $baseline.Height)
     $currentBytes = [byte[]]::new($rowBytes * $current.Height)
@@ -57,9 +75,25 @@ try {
     }
 
     $changed = 0
+    $ignoredPixels = 0
     $total = $baseline.Width * $baseline.Height
     for ($pixel = 0; $pixel -lt $total; $pixel++) {
+        $x = $pixel % $baseline.Width
+        $y = [Math]::Floor($pixel / $baseline.Width)
         $offset = $pixel * 4
+        $isIgnored = $false
+        foreach ($region in $regions) {
+            if ($x -ge $region.X -and $x -lt ($region.X + $region.Width) -and
+                $y -ge $region.Y -and $y -lt ($region.Y + $region.Height)) { $isIgnored = $true; break }
+        }
+        if ($isIgnored) {
+            $ignoredPixels++
+            $diffBytes[$offset] = [byte]($currentBytes[$offset] / 3)
+            $diffBytes[$offset + 1] = [byte]($currentBytes[$offset + 1] / 3)
+            $diffBytes[$offset + 2] = [byte]($currentBytes[$offset + 2] / 3)
+            $diffBytes[$offset + 3] = 255
+            continue
+        }
         $blueDelta = [Math]::Abs([int]$baselineBytes[$offset] - [int]$currentBytes[$offset])
         $greenDelta = [Math]::Abs([int]$baselineBytes[$offset + 1] - [int]$currentBytes[$offset + 1])
         $redDelta = [Math]::Abs([int]$baselineBytes[$offset + 2] - [int]$currentBytes[$offset + 2])
@@ -83,7 +117,8 @@ try {
     $current.UnlockBits($currentData); $currentData = $null
     $diff.UnlockBits($diffData); $diffData = $null
 
-    $percent = if ($total -gt 0) { [Math]::Round(($changed * 100.0) / $total, 4) } else { 0 }
+    $comparedPixels = $total - $ignoredPixels
+    $percent = if ($comparedPixels -gt 0) { [Math]::Round(($changed * 100.0) / $comparedPixels, 4) } else { 0 }
     $diffPath = Join-Path ([IO.Path]::GetFullPath($OutputDirectory)) 'visual-diff.png'
     $reportPath = Join-Path ([IO.Path]::GetFullPath($OutputDirectory)) 'visual-diff.json'
     $diff.Save($diffPath, [System.Drawing.Imaging.ImageFormat]::Png)
@@ -94,6 +129,9 @@ try {
         Width = $baseline.Width
         Height = $baseline.Height
         TotalPixels = $total
+        ComparedPixels = $comparedPixels
+        IgnoredPixels = $ignoredPixels
+        IgnoreRegions = @($regions)
         ChangedPixels = $changed
         ChangedPixelPercent = $percent
         PixelThreshold = $PixelThreshold
