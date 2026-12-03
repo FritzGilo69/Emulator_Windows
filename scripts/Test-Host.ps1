@@ -23,7 +23,7 @@ $report = [pscustomobject]@{
     HypervisorPresent = $hypervisorRunning
     WindowsSandboxFeatureState = if ($feature) { [string]$feature.State } else { 'Unavailable' }
     EditionSupported = $editionSupported
-    SandboxReady = ($editionSupported -and $sandboxEnabled -and $firmwareVirtualization)
+    SandboxReady = ($editionSupported -and $sandboxEnabled -and $firmwareVirtualization -and $hypervisorRunning)
     CheckedAtUtc = (Get-Date).ToUniversalTime().ToString('o')
 }
 
