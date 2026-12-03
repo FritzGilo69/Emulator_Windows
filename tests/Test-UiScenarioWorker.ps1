@@ -51,7 +51,7 @@ $captureRequirements = @(
     '$worker.Kill()',
     'Desktop capture worker',
     'Add-CaptureDiagnostic',
-    "Status 'timeout'",
+    "-Status 'timeout'",
     'CaptureDiagnostics = @($script:captureDiagnostics)',
     "-Kind 'snapshot'",
     "-Kind 'screenshot'"
