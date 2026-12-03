@@ -14,6 +14,7 @@ $status = 'failed'
 $processId = $null
 $trackedProcessIds = @()
 $launchProcessExitedAtUtc = $null
+$shutdownAction = 'not-requested'
 $started = Get-Date
 $config = $null
 $scenarioResult = $null
@@ -120,9 +121,42 @@ function Get-ActiveTrackedProcessIds([int[]]$Ids) {
     return $active
 }
 
+function Request-TrackedProcessShutdown([int[]]$Ids) {
+    foreach ($id in @($Ids | Select-Object -Unique)) {
+        try {
+            $trackedProcess = Get-Process -Id $id -ErrorAction Stop
+            if (-not $trackedProcess.HasExited -and $trackedProcess.MainWindowHandle -ne 0) {
+                $null = $trackedProcess.CloseMainWindow()
+            }
+        } catch {
+            Write-Verbose "Could not request graceful close for process $id: $($_.Exception.Message)"
+        }
+    }
+}
+
 function Stop-TrackedProcessTree([int[]]$Ids) {
-    foreach ($id in @($Ids | Select-Object -Unique | Sort-Object -Descending)) {
-        Stop-Process -Id $id -Force -ErrorAction SilentlyContinue
+    $uniqueIds = @($Ids | Select-Object -Unique)
+    $parentById = @{}
+    try {
+        foreach ($item in @(Get-CimInstance -ClassName Win32_Process -ErrorAction Stop)) {
+            $parentById[[int]$item.ProcessId] = [int]$item.ParentProcessId
+        }
+    } catch {
+        Write-Warning "Could not inspect process ancestry before cleanup: $($_.Exception.Message)"
+    }
+    $ordered = foreach ($id in $uniqueIds) {
+        $depth = 0
+        $parent = $parentById[[int]$id]
+        $seen = @([int]$id)
+        while ($parent -and $parent -in $uniqueIds -and $parent -notin $seen) {
+            $depth++
+            $seen += [int]$parent
+            $parent = $parentById[[int]$parent]
+        }
+        [pscustomobject]@{ Id = [int]$id; Depth = $depth }
+    }
+    foreach ($entry in @($ordered | Sort-Object -Property Depth -Descending)) {
+        Stop-Process -Id $entry.Id -Force -ErrorAction SilentlyContinue
     }
 }
 
@@ -177,11 +211,14 @@ try {
     $deadline = (Get-Date).AddSeconds([int]$config.TimeoutSeconds)
     $gracefulShutdown = [bool]($scenarioResult -and $scenarioResult.Status -eq 'passed')
     if ($gracefulShutdown) {
-        $null = $process.CloseMainWindow()
+        $trackedProcessIds = Get-ProcessTreeIds -RootIds @([int]$process.Id) -KnownIds $trackedProcessIds
+        Request-TrackedProcessShutdown -Ids $trackedProcessIds
+        $shutdownAction = 'graceful-close-requested'
         $deadline = (Get-Date).AddSeconds(5)
     }
     if ($scenarioResult -and $scenarioResult.Status -ne 'passed') {
         Write-Warning 'UI scenario failed; the tracked application process tree will be stopped.'
+        $shutdownAction = 'forced-ui-failure-cleanup'
         Stop-TrackedProcessTree -Ids $trackedProcessIds
     } else {
         do {
@@ -193,10 +230,12 @@ try {
         } while ($true)
         if ($activeIds.Count -gt 0 -and -not $gracefulShutdown) {
             $status = 'timeout'
+            $shutdownAction = 'forced-timeout-cleanup'
             Stop-TrackedProcessTree -Ids $trackedProcessIds
             $exitCode = 124
             Write-Warning "Application process tree exceeded timeout of $($config.TimeoutSeconds) seconds."
         } elseif ($activeIds.Count -gt 0 -and $gracefulShutdown) {
+            $shutdownAction = 'forced-post-test-cleanup'
             Stop-TrackedProcessTree -Ids $trackedProcessIds
             $status = 'completed'
             $exitCode = 0
@@ -244,6 +283,7 @@ try {
         ProcessId = $processId
         TrackedProcessIds = @($trackedProcessIds)
         LaunchProcessExitedAtUtc = $launchProcessExitedAtUtc
+        ShutdownAction = $shutdownAction
         StartedAtUtc = $started.ToUniversalTime().ToString('o')
         FinishedAtUtc = (Get-Date).ToUniversalTime().ToString('o')
         GuestComputerName = $env:COMPUTERNAME
