@@ -8,6 +8,7 @@ $ErrorActionPreference = 'Stop'
 $outputDir = 'C:\EmulatorOutput'
 $logPath = Join-Path $outputDir 'guest-transcript.txt'
 $resultPath = Join-Path $outputDir 'result.json'
+$statusPath = Join-Path $outputDir 'session-status.json'
 $screenshotDir = Join-Path $outputDir 'screenshots'
 $exitCode = 1
 $status = 'failed'
@@ -19,6 +20,26 @@ $started = Get-Date
 $config = $null
 $scenarioResult = $null
 $script:captureDiagnostics = @()
+
+
+function Write-SessionHeartbeat([string]$Phase, [int[]]$ActiveIds = @()) {
+    try {
+        $heartbeat = [ordered]@{
+            SessionId = if ($config) { $config.SessionId } else { $null }
+            AppFileName = if ($config) { $config.AppFileName } else { $null }
+            Status = 'running'
+            Phase = $Phase
+            UpdatedAtUtc = (Get-Date).ToUniversalTime().ToString('o')
+            ElapsedSeconds = [Math]::Max(0, [int]((Get-Date) - $started).TotalSeconds)
+            ActiveProcessIds = @($ActiveIds)
+        }
+        $temporaryPath = $statusPath + '.tmp'
+        $heartbeat | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $temporaryPath -Encoding UTF8
+        Move-Item -LiteralPath $temporaryPath -Destination $statusPath -Force
+    } catch {
+        Write-Warning "Could not publish session heartbeat: $($_.Exception.Message)"
+    }
+}
 
 function Add-CaptureDiagnostic([string]$Kind, [string]$Name, [string]$Status, [string]$Message, [int]$WorkerExitCode = -1, [string]$Path = $null) {
     $script:captureDiagnostics += [pscustomobject]@{
@@ -404,6 +425,7 @@ try {
         }
     }
 
+    Write-SessionHeartbeat -Phase 'monitoring' -ActiveIds $trackedProcessIds
     $deadline = $sessionDeadline
     $gracefulShutdown = [bool]($scenarioResult -and $scenarioResult.Status -eq 'passed')
     if ($gracefulShutdown) {
@@ -428,6 +450,7 @@ try {
         do {
             $trackedProcessIds = Get-ProcessTreeIds -RootIds @([int]$process.Id) -KnownIds $trackedProcessIds
             $activeIds = @(Get-ActiveTrackedProcessIds -Ids $trackedProcessIds)
+            Write-SessionHeartbeat -Phase 'monitoring' -ActiveIds $activeIds
             if ($activeIds.Count -eq 0) { break }
             if ((Get-Date) -ge $deadline) { break }
             Start-Sleep -Seconds 1
@@ -498,6 +521,7 @@ try {
         ApplicationEventCount = @($crashEvents).Count
     }
     $result | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $resultPath -Encoding UTF8
+    try { Remove-Item -LiteralPath $statusPath -Force -ErrorAction SilentlyContinue } catch {}
     try { Stop-Transcript | Out-Null } catch {}
     Write-Host "Session result saved to $resultPath"
 }
