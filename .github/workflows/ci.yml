@@ -64,6 +64,11 @@ jobs:
         run: |
           ./tests/Test-UiScenarioWorker.ps1
 
+      - name: Test live session heartbeat
+        shell: pwsh
+        run: |
+          ./tests/Test-SessionHeartbeat.ps1
+
       - name: Test session history and artifact viewer
         shell: pwsh
         run: |
