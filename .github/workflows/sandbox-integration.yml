@@ -1,0 +1,55 @@
+name: Windows Sandbox Guest Integration
+
+on:
+  workflow_dispatch:
+    inputs:
+      timeout_seconds:
+        description: "Maximum application test duration in seconds"
+        required: true
+        type: number
+        default: 240
+
+permissions:
+  contents: read
+
+concurrency:
+  group: emulator-windows-sandbox-integration
+  cancel-in-progress: false
+
+jobs:
+  sandbox-guest-integration:
+    # This must be an interactive, unlocked Windows desktop runner with
+    # Windows Sandbox and firmware virtualization enabled. Do not run as a service.
+    runs-on: [self-hosted, windows, x64, sandbox]
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Verify Windows Sandbox host
+        shell: pwsh
+        run: |
+          $report = ./scripts/Test-Host.ps1
+          if (-not $report.SandboxReady) {
+            throw 'This runner is not ready for Windows Sandbox guest integration.'
+          }
+
+      - name: Run visible Windows guest integration
+        shell: pwsh
+        env:
+          TEST_TIMEOUT_SECONDS: \${{ inputs.timeout_seconds }}
+        run: |
+          ./scripts/Test-SandboxIntegration.ps1 -TimeoutSeconds ([int]$env:TEST_TIMEOUT_SECONDS)
+
+      - name: Upload guest session evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-sandbox-guest-evidence
+          path: artifacts/
+          if-no-files-found: warn
