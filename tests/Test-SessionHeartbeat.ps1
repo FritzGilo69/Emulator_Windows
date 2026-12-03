@@ -14,6 +14,7 @@ foreach ($required in @(
     "Status = 'running'",
     'UpdatedAtUtc',
     'ElapsedSeconds',
+    "Write-SessionHeartbeat -Phase 'ui-automation'",
     'ActiveProcessIds',
     'Move-Item -LiteralPath $temporaryPath -Destination $statusPath -Force',
     "Write-SessionHeartbeat -Phase 'monitoring'",
