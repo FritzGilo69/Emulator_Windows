@@ -54,6 +54,11 @@ jobs:
         run: |
           ./tests/Test-UiScenarioValidation.ps1
 
+      - name: Test UI scenario literal text assertions
+        shell: pwsh
+        run: |
+          ./tests/Test-UiScenarioText.ps1
+
       - name: Test guest process lifecycle identity tracking
         shell: pwsh
         run: |
