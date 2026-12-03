@@ -375,7 +375,13 @@ try {
             $workerScriptPath + '" -ConfigPath "' + $workerConfigPath + '"'
         $worker = Start-Process -FilePath $powershellPath -ArgumentList $workerArguments -WindowStyle Hidden -PassThru
         $workerTimedOut = $false
+        $lastHeartbeatElapsed = -1
         while (-not $worker.HasExited) {
+            $elapsedNow = [int]((Get-Date) - $started).TotalSeconds
+            if ($elapsedNow -ne $lastHeartbeatElapsed) {
+                Write-SessionHeartbeat -Phase 'ui-automation' -ActiveIds $trackedProcessIds
+                $lastHeartbeatElapsed = $elapsedNow
+            }
             if ((Get-Date) -ge $sessionDeadline) {
                 if ($worker.HasExited) { break }
                 $workerTimedOut = $true
