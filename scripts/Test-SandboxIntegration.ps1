@@ -91,7 +91,7 @@ if (@($validatedScenario.steps).Count -ne 5) {
 }
 
 Write-Host 'Publishing self-contained Windows GUI fixture...' -ForegroundColor Cyan
-& $dotnet.Source publish $projectPath --configuration $Configuration --runtime win-x64 --self-contained true --output $publishPath
+& $dotnet.Source publish $projectPath --configuration $Configuration --runtime win-x64 --self-contained true --output $publishPath | Out-Host
 if ($LASTEXITCODE -ne 0) { throw "Fixture publish failed with exit code $LASTEXITCODE." }
 $exePath = Join-Path $publishPath 'SandboxIntegrationFixture.exe'
 if (-not (Test-Path -LiteralPath $exePath -PathType Leaf)) { throw "Published fixture executable was not found: $exePath" }
