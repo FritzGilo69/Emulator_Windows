@@ -53,3 +53,11 @@ jobs:
           WEB_BASE_URL: http://127.0.0.1:4173
           WEB_START_COMMAND: node web/fixtures/site/server.mjs
         run: npm run test:web
+
+      - name: Upload test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-windows-test-evidence
+          path: artifacts/
+          if-no-files-found: ignore
