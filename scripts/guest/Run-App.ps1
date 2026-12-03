@@ -74,7 +74,11 @@ function Invoke-IsolatedDesktopCapture([string]$Kind, [string]$Name, [datetime]$
 }
 
 function Save-UiAutomationSnapshot([string]$Name) {
-    $deadline = if ($script:sessionDeadline) { $script:sessionDeadline } else { (Get-Date).AddSeconds(5) }
+    $deadline = if ($script:sessionDeadline -and (Get-Date) -lt $script:sessionDeadline) {
+        $script:sessionDeadline
+    } else {
+        (Get-Date).AddSeconds(5)
+    }
     return Invoke-IsolatedDesktopCapture -Kind 'snapshot' -Name $Name -CaptureDeadline $deadline
 }
 
