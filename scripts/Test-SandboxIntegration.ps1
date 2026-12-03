@@ -133,6 +133,9 @@ $result = Get-Content -LiteralPath $resultPath -Raw | ConvertFrom-Json
 if ($result.Status -ne 'completed' -or $result.ExitCode -ne 0) {
     throw "Sandbox fixture did not complete successfully (status=$($result.Status), exit=$($result.ExitCode))."
 }
+if (-not [bool]$result.AppManifestVerified -or [int]$result.AppManifestFileCount -lt 1 -or [long]$result.AppManifestTotalBytes -lt 1) {
+    throw 'Guest did not verify the staged application manifest and copied payload.'
+}
 if ($result.UiScenarioStatus -ne 'passed' -or [int]$result.UiScenarioFailed -ne 0 -or [int]$result.UiScenarioPassed -ne 5) {
     throw "UI Automation scenario did not pass all five expected steps (status=$($result.UiScenarioStatus), passed=$($result.UiScenarioPassed), failed=$($result.UiScenarioFailed))."
 }
@@ -174,6 +177,9 @@ if (-not $result.Screenshots -or @($result.Screenshots).Count -lt 1) {
     SessionDirectory = $newSessions[0].FullName
     ResultPath = $resultPath
     ScenarioEvidencePath = $scenarioResultsPath
+    AppManifestVerified = $result.AppManifestVerified
+    AppManifestFileCount = $result.AppManifestFileCount
+    AppManifestTotalBytes = $result.AppManifestTotalBytes
     UiScenarioStatus = $result.UiScenarioStatus
     UiScenarioPassed = $result.UiScenarioPassed
     UiScenarioFailed = $result.UiScenarioFailed
