@@ -38,7 +38,6 @@ ApplicationConfiguration.Initialize();
 var form = new Form
 {
     Name = "MainWindow",
-    AccessibleName = "MainWindow",
     Text = "Emulator Windows Sandbox Integration Fixture",
     StartPosition = FormStartPosition.CenterScreen,
     ClientSize = new Size(520, 190)
@@ -46,7 +45,6 @@ var form = new Form
 var searchBox = new TextBox
 {
     Name = "SearchBox",
-    AccessibleName = "SearchBox",
     Location = new Point(20, 20),
     Size = new Size(300, 28),
     Text = ""
@@ -54,7 +52,6 @@ var searchBox = new TextBox
 var searchButton = new Button
 {
     Name = "SearchButton",
-    AccessibleName = "SearchButton",
     Text = "Run test",
     Location = new Point(335, 18),
     Size = new Size(140, 32)
@@ -62,7 +59,6 @@ var searchButton = new Button
 var statusLabel = new Label
 {
     Name = "StatusLabel",
-    AccessibleName = "StatusLabel",
     Text = "Ready",
     AutoSize = true,
     Location = new Point(20, 75)
