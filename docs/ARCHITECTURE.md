@@ -44,7 +44,8 @@ Playwright runs the actual site in Chromium, Firefox, and WebKit. It provides is
 8. Capture launch/final screenshots and UI Automation snapshots in their own supervised worker processes. Each worker has a bounded deadline; final evidence capture receives a separate five-second grace attempt after the app session deadline. A hung provider or GDI/screen-capture call therefore cannot hold the main guest runner indefinitely.
 9. Monitor the tracked application process tree, request graceful shutdown after a passing scenario, and force-clean remaining tracked processes when required.
 10. Write a structured JSON result and transcript to the writable output share.
-11. Preserve artifacts on the host for review. The optional `-WaitForResult` host mode polls for `result.json`, parses the guest outcome, and prints the result and transcript locations.
+11. Publish an atomic `session-status.json` heartbeat during UI automation and process monitoring, including phase, elapsed time, and active process IDs. The host's optional `-WaitForResult` mode displays heartbeat changes while waiting for the final result.
+12. Preserve artifacts on the host for review. The host parses `result.json` and prints the result and transcript locations.
 
 ## Security boundaries
 
