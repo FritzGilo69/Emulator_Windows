@@ -59,6 +59,11 @@ jobs:
         run: |
           ./tests/Test-GuestProcessLifecycle.ps1
 
+      - name: Test isolated UI scenario timeout worker
+        shell: pwsh
+        run: |
+          ./tests/Test-UiScenarioWorker.ps1
+
       - name: Test session history and artifact viewer
         shell: pwsh
         run: |
