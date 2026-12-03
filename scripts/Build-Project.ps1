@@ -11,7 +11,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $source = (Resolve-Path -LiteralPath $Path).Path
 if (Test-Path -LiteralPath $source -PathType Container) {
-    $solution = Get-ChildItem -LiteralPath $source -Filter *.sln -File | Select-Object -First 1
+    $solution = Get-ChildItem -LiteralPath $source -Filter *.slnx -File | Select-Object -First 1
+    if (-not $solution) { $solution = Get-ChildItem -LiteralPath $source -Filter *.sln -File | Select-Object -First 1 }
     $project = Get-ChildItem -LiteralPath $source -Filter *.csproj -File | Select-Object -First 1
     $package = Join-Path $source 'package.json'
     if ($solution) { $source = $solution.FullName }
@@ -37,7 +38,7 @@ $commandOutput = @()
 Push-Location $projectRoot
 try {
     switch ($extension) {
-        { $_ -in '.sln', '.csproj' } {
+        { $_ -in '.sln', '.slnx', '.csproj' } {
             $kind = 'dotnet'
             if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) { throw '.NET SDK was not found. Install the .NET SDK and retry.' }
             $commandOutput = @(& dotnet build $source --configuration $Configuration 2>&1)
