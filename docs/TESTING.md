@@ -45,4 +45,4 @@ The web runner records failure screenshots, videos, traces, an HTML report, and 
 
 ## Current verification boundary
 
-The repository tree, required file paths, and package.json were checked through GitHub after the initial implementation. The CI workflow has been added, but no CI run was returned at the time of this review. The current execution environment is not a Windows host and has no PowerShell runtime, so native Sandbox boot, guest screenshots, UI Automation, and MSI/EXE execution have not yet been integration-tested here. Do not treat the native backend as production-validated until the manual Windows checks and CI checks pass.
+The Windows CI workflow has passed PowerShell syntax parsing, TypeScript strict type-checking, and the Playwright smoke test in Chromium, Firefox, and WebKit on its verified run. The CI job does not boot Windows Sandbox, so guest screenshots, UI Automation runtime behavior, and actual MSI/EXE execution still require the manual integration checks above on a supported Windows host. Do not treat the native backend as production-validated until those checks pass.
