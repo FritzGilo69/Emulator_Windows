@@ -64,6 +64,16 @@ For a trusted app that must reach a test API or local network service, explicitl
 .\scripts\Start-WindowsApp.ps1 -Path .\build\MyApp.exe -EnableNetworking
 ```
 
+### End-to-end Windows Sandbox integration test
+
+On a supported Windows host with Windows Sandbox enabled and the .NET 8 SDK installed, run the automated integration harness:
+
+```powershell
+.\\scripts\\Test-SandboxIntegration.ps1
+```
+
+The harness publishes a self-contained WinForms fixture, launches it in the visible Sandbox guest, drives its text field and button through UI Automation, asserts the resulting status text, and verifies that session results and screenshots were produced. It fails on a missing guest result, nonzero exit, failed UI assertion, or missing screenshot. This is the real guest integration gate; the hosted CI workflow runs unit/fixture checks but does not boot Windows Sandbox.
+
 ### Automated Windows UI scenarios
 
 Create a JSON scenario using UI Automation IDs or accessible control names. Supported actions are `waitFor`, `assertExists`, `assertEnabled`, `assertText`, `setValue`, `click`, and `screenshot`. A click uses the control's Invoke, SelectionItem, or Toggle pattern; the runner deliberately does not guess screen coordinates.
