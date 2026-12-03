@@ -15,7 +15,12 @@ param(
     [string]$Arguments = '',
 
     [ValidateRange(30, 7200)]
-    [int]$TimeoutSeconds = 900
+    [int]$TimeoutSeconds = 900,
+
+    [switch]$WaitForResult,
+
+    [ValidateRange(1, 30)]
+    [int]$PollIntervalSeconds = 2
 )
 
 $ErrorActionPreference = 'Stop'
@@ -112,6 +117,42 @@ Set-Content -LiteralPath $wsbPath -Value $wsb -Encoding UTF8
 if ($EnableNetworking) { Write-Warning 'Guest networking is enabled. Only use this for trusted apps and test endpoints.' }
 Write-Host "Starting Windows Sandbox session: $sessionId" -ForegroundColor Cyan
 Write-Host "Artifacts: $sessionRoot"
-Start-Process -FilePath $wsbPath
+Start-Process -FilePath $wsbPath | Out-Null
 Write-Host 'The guest desktop is now opening. The app runs inside the visible disposable Windows guest.'
-Write-Host "When finished, inspect: $outputDir"
+Write-Host "Session output: $outputDir"
+
+if ($WaitForResult) {
+    $resultPath = Join-Path $outputDir 'result.json'
+    $waitDeadline = (Get-Date).AddSeconds($TimeoutSeconds + 300)
+    Write-Host 'Waiting for the guest to finish and publish result.json...'
+    while (-not (Test-Path -LiteralPath $resultPath -PathType Leaf) -and (Get-Date) -lt $waitDeadline) {
+        Start-Sleep -Seconds $PollIntervalSeconds
+    }
+
+    if (-not (Test-Path -LiteralPath $resultPath -PathType Leaf)) {
+        Write-Warning "No guest result was received before the host wait limit. Check the visible Sandbox window and guest output folder: $outputDir"
+    } else {
+        $guestResult = $null
+        $parseDeadline = (Get-Date).AddSeconds(10)
+        while (-not $guestResult -and (Get-Date) -lt $parseDeadline) {
+            try {
+                $guestResult = Get-Content -LiteralPath $resultPath -Raw | ConvertFrom-Json
+            } catch {
+                Start-Sleep -Milliseconds 500
+            }
+        }
+        if ($guestResult) {
+            Write-Host ("Guest result: {0} (exit code {1})" -f $guestResult.Status, $guestResult.ExitCode) -ForegroundColor Cyan
+            Write-Host "Result: $resultPath"
+            Write-Host "Transcript: $(Join-Path $outputDir 'guest-transcript.txt')"
+            if ($guestResult.UiScenarioStatus -and $guestResult.UiScenarioStatus -ne 'not-run') {
+                Write-Host ("UI scenario: {0} ({1} passed, {2} failed)" -f $guestResult.UiScenarioStatus, $guestResult.UiScenarioPassed, $guestResult.UiScenarioFailed)
+            }
+            if ($guestResult.Status -ne 'completed') {
+                Write-Warning "Guest session finished with status '$($guestResult.Status)'. Review the session artifacts for diagnostics."
+            }
+        } else {
+            Write-Warning "The guest result file appeared but could not be parsed. Inspect: $resultPath"
+        }
+    }
+}
