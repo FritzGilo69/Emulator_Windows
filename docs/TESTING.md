@@ -37,6 +37,16 @@ Run these on a supported Windows 10/11 Pro, Enterprise, or Education host with W
 9. Close the Sandbox. Confirm the host session artifacts remain available.
 10. Repeat several sessions and confirm each receives a unique session folder.
 
+## Session history and artifact viewer
+
+After one or more guest sessions have completed, run:
+
+```powershell
+.\\scripts\\Open-SessionViewer.ps1 -Open
+```
+
+The generated `artifacts/sessions/index.html` summarizes readable `result.json` files and links to output evidence. The report previews PNG screenshots and links to JSON snapshots, transcript logs, and other files. It is static: re-run the PowerShell command after a session completes to regenerate it. The viewer fixture test creates a temporary fake session and verifies the report without needing Windows Sandbox.
+
 ## Web project checks
 
 For an already-running project:
