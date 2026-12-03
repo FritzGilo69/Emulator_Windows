@@ -38,7 +38,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\scripts\Start-WindowsApp.ps1 -Path .\samples\YourApp.exe
 ```
 
-The launcher creates a session under `artifacts\sessions\`, generates a `.wsb` configuration, and opens the real Windows Sandbox desktop. Each completed session writes machine-readable results and evidence into its own folder. The guest tracks the launched process and discovered descendants, so an EXE that hands off its UI to a child process is not incorrectly marked complete just because the bootstrap process exits. The session timeout applies to the tracked process tree; a passing UI scenario requests graceful close and then cleans up remaining tracked processes. Generate a searchable local history page with screenshots and links to logs, JSON results, UI snapshots, and application events:
+The launcher creates a session under `artifacts\sessions\`, generates a `.wsb` configuration, and opens the real Windows Sandbox desktop. Each completed session writes machine-readable results and evidence into its own folder. The guest tracks the launched process and discovered descendants, so an EXE that hands off its UI to a child process is not incorrectly marked complete just because the bootstrap process exits. The session timeout applies to the tracked process tree; a passing UI scenario requests graceful close for every tracked process with a visible main window, then cleans up remaining tracked processes child-first if needed. Session results record the shutdown action. Generate a searchable local history page with screenshots and links to logs, JSON results, UI snapshots, and application events:
 
 ```powershell
 .\scripts\Open-SessionViewer.ps1 -Open
