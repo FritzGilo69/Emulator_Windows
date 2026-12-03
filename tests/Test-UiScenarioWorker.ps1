@@ -48,8 +48,8 @@ $captureRequirements = @(
     'Start-Process -FilePath $powershellPath',
     '$worker.Kill()',
     'Desktop capture worker',
-    "Kind = 'snapshot'",
-    "Kind = 'screenshot'"
+    "-Kind 'snapshot'",
+    "-Kind 'screenshot'"
 )
 foreach ($required in $captureRequirements) {
     if (-not $runner.Contains($required)) { throw "Guest runner is missing isolated capture behavior: $required" }
