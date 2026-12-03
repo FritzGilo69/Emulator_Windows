@@ -129,7 +129,7 @@ function Request-TrackedProcessShutdown([int[]]$Ids) {
                 $null = $trackedProcess.CloseMainWindow()
             }
         } catch {
-            Write-Verbose "Could not request graceful close for process $id: $($_.Exception.Message)"
+            Write-Verbose "Could not request graceful close for process ${id}: $($_.Exception.Message)"
         }
     }
 }
