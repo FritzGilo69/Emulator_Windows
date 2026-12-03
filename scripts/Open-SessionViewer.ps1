@@ -31,6 +31,25 @@ foreach ($sessionDir in (Get-ChildItem -LiteralPath $resolvedRoot -Directory | S
                 modified = $file.LastWriteTime.ToString('yyyy-MM-dd HH:mm:ss')
             }
         }
+        $scenarioSteps = @()
+        $scenarioFile = Join-Path $outputDir 'ui-scenario-results.json'
+        if (Test-Path -LiteralPath $scenarioFile -PathType Leaf) {
+            try {
+                $scenarioData = Get-Content -LiteralPath $scenarioFile -Raw | ConvertFrom-Json
+                $scenarioSteps = @($scenarioData.Steps | ForEach-Object {
+                    [ordered]@{
+                        step = $_.Step
+                        action = [string]$_.Action
+                        target = [string]$_.Target
+                        status = [string]$_.Status
+                        durationMs = $_.DurationMs
+                        error = [string]$_.Error
+                    }
+                })
+            } catch {
+                Write-Warning "Could not read UI scenario details '$scenarioFile': $($_.Exception.Message)"
+            }
+        }
         $sessions += [ordered]@{
             id = [string]$result.SessionId
             app = [string]$result.AppFileName
@@ -44,6 +63,7 @@ foreach ($sessionDir in (Get-ChildItem -LiteralPath $resolvedRoot -Directory | S
             uiFailed = $result.UiScenarioFailed
             crashCount = $result.ApplicationEventCount
             folder = [Uri]::EscapeDataString($sessionDir.Name)
+            scenarioSteps = @($scenarioSteps)
             artifacts = @($artifacts)
         }
     } catch {
@@ -106,6 +126,7 @@ function render(){
   card.innerHTML='<h2>'+esc(s.app||'Unknown application')+' <span class="pill '+status+'">'+status+'</span></h2>'+
    '<div class="meta">Session '+esc(s.id)+' · '+esc(s.started)+'</div>'+
    '<div class="stats"><span>Exit: '+esc(s.exitCode)+'</span><span>UI: '+esc(s.uiStatus||'not-run')+'</span><span>Assertions: '+esc(s.uiPassed||0)+' passed / '+esc(s.uiFailed||0)+' failed</span><span>App events: '+esc(s.crashCount||0)+'</span></div>'+
+   (s.scenarioSteps&&s.scenarioSteps.length?'<details><summary>UI scenario steps ('+s.scenarioSteps.length+')</summary><ul>'+s.scenarioSteps.map(x=>'<li><strong>'+esc(x.step)+'. '+esc(x.action)+'</strong> — '+esc(x.status)+' · '+esc(x.durationMs)+' ms'+(x.target?' · '+esc(x.target):'')+(x.error?'<div class="meta">'+esc(x.error)+'</div>':'')+'</li>').join('')+'</ul></details>':'')+
    '<details><summary>Artifacts ('+s.artifacts.length+')</summary>'+(files?'<ul>'+files+'</ul>':'<p class="meta">No output files found.</p>')+'</details>';
   root.append(card);
  }
