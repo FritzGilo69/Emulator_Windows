@@ -104,9 +104,9 @@ try {
 
     if ([bool]$config.Install) {
         $argumentLine = '/i "' + $guestAppPath + '"'
-        $process = Start-Process -FilePath 'msiexec.exe' -ArgumentList $argumentLine -PassThru
+        $process = Start-Process -FilePath 'msiexec.exe' -ArgumentList $argumentLine -WorkingDirectory $guestAppDir -PassThru
     } else {
-        $process = Start-Process -FilePath $guestAppPath -ArgumentList ([string]$config.Arguments) -PassThru
+        $process = Start-Process -FilePath $guestAppPath -ArgumentList ([string]$config.Arguments) -WorkingDirectory $guestAppDir -PassThru
     }
     $processId = $process.Id
     Start-Sleep -Seconds 3
