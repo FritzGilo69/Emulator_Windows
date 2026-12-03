@@ -43,7 +43,7 @@ foreach ($step in $scenario.steps) {
     if ($action -eq 'setvalue' -and $null -eq $step.value) {
         throw "Step $index (setValue) must specify value."
     }
-    if ($action -eq 'asserttext' -and -not ($step.contains -or $step.equals)) {
+    if ($action -eq 'asserttext' -and -not (($null -ne $step.PSObject.Properties['contains'] -and [string]$step.contains -ne '') -or ($null -ne $step.PSObject.Properties['equals'] -and [string]$step.equals -ne ''))) {
         throw "Step $index (assertText) must specify contains or equals."
     }
 }
