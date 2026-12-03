@@ -43,7 +43,7 @@ The launcher creates a session under `artifacts\sessions\`, generates a `.wsb` c
 For apps that need companion DLLs, configuration files, or other files from their build output directory, add `-IncludeSiblingFiles` so the complete containing folder is staged into the guest:
 
 ```powershell
-.\\scripts\\Start-WindowsApp.ps1 -Path .\\build\\MyApp.exe -IncludeSiblingFiles
+.\scripts\Start-WindowsApp.ps1 -Path .\\build\\MyApp.exe -IncludeSiblingFiles
 ```
 
 For MSI packages:
@@ -93,7 +93,8 @@ samples/                   # user-provided test binaries; ignored by git
 - [ ] Add structured guest-side UI control actions (click/type/invoke) and richer assertions.
 - [ ] Add session history and artifact viewer.
 - [ ] Add persistent VM backend (Hyper-V / QEMU) for workflows requiring snapshots and long-lived state.
-- [ ] Add CI validation on Windows runners and end-to-end guest tests.
+- [x] Add Windows CI for PowerShell parsing, TypeScript type-checking, and cross-browser smoke tests.
+- [ ] Add Windows Sandbox end-to-end guest tests on a supported self-hosted Windows runner.
 
 ## Research and upstream projects
 
