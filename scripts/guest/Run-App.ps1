@@ -18,6 +18,19 @@ $shutdownAction = 'not-requested'
 $started = Get-Date
 $config = $null
 $scenarioResult = $null
+$script:captureDiagnostics = @()
+
+function Add-CaptureDiagnostic([string]$Kind, [string]$Name, [string]$Status, [string]$Message, [int]$WorkerExitCode = -1, [string]$Path = $null) {
+    $script:captureDiagnostics += [pscustomobject]@{
+        Kind = $Kind
+        Name = $Name
+        Status = $Status
+        Message = $Message
+        WorkerExitCode = if ($WorkerExitCode -ge 0) { $WorkerExitCode } else { $null }
+        Path = $Path
+        RecordedAtUtc = (Get-Date).ToUniversalTime().ToString('o')
+    }
+}
 
 function Invoke-IsolatedDesktopCapture([string]$Kind, [string]$Name, [datetime]$CaptureDeadline) {
     $workerResultPath = Join-Path $outputDir ("capture-" + $Kind + "-" + $Name + ".json")
@@ -46,29 +59,46 @@ function Invoke-IsolatedDesktopCapture([string]$Kind, [string]$Name, [datetime]$
                 } catch {
                     Write-Warning "Could not stop timed-out desktop capture worker ($Kind): $($_.Exception.Message)"
                 }
-                if (-not $worker.HasExited) {
-                    Write-Warning "Desktop capture worker ($Kind) did not exit after termination was requested."
+                $message = if ($worker.HasExited) {
+                    'Capture worker exceeded its deadline and was terminated.'
+                } else {
+                    'Capture worker exceeded its deadline; termination was requested but it remains active.'
                 }
+                Add-CaptureDiagnostic -Kind $Kind -Name $Name -Status 'timeout' -Message $message
+                Write-Warning "Desktop capture worker ($Kind) timed out. $message"
                 return $null
             }
             $null = $worker.WaitForExit(100)
         }
         if ($worker.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $workerResultPath -PathType Leaf)) {
-            Write-Warning "Desktop capture worker ($Kind) failed with exit code $($worker.ExitCode)."
+            $message = "Capture worker failed with exit code $($worker.ExitCode), or did not write a result file."
+            if (Test-Path -LiteralPath $workerResultPath -PathType Leaf) {
+                try {
+                    $failedResult = Get-Content -LiteralPath $workerResultPath -Raw | ConvertFrom-Json
+                    if ($failedResult.Error) { $message = [string]$failedResult.Error }
+                } catch {}
+            }
+            Add-CaptureDiagnostic -Kind $Kind -Name $Name -Status 'failed' -Message $message -WorkerExitCode $worker.ExitCode
+            Write-Warning "Desktop capture worker ($Kind) failed: $message"
             return $null
         }
         $captureResult = Get-Content -LiteralPath $workerResultPath -Raw | ConvertFrom-Json
         if ($captureResult.Status -ne 'completed' -or -not $captureResult.Path -or
             -not (Test-Path -LiteralPath ([string]$captureResult.Path) -PathType Leaf)) {
-            Write-Warning "Desktop capture worker ($Kind) did not produce a valid artifact."
+            $message = if ($captureResult.Error) { [string]$captureResult.Error } else { 'Worker did not produce a valid capture artifact.' }
+            Add-CaptureDiagnostic -Kind $Kind -Name $Name -Status 'failed' -Message $message -WorkerExitCode $worker.ExitCode
+            Write-Warning "Desktop capture worker ($Kind) failed: $message"
             return $null
         }
+        Add-CaptureDiagnostic -Kind $Kind -Name $Name -Status 'completed' -Message 'Capture artifact created.' -WorkerExitCode $worker.ExitCode -Path ([string]$captureResult.Path)
         return [string]$captureResult.Path
     } catch {
+        $message = $_.Exception.Message
         if ($worker -and -not $worker.HasExited) {
             try { $worker.Kill(); $null = $worker.WaitForExit(2000) } catch {}
         }
-        Write-Warning "Desktop capture ($Kind) failed: $($_.Exception.Message)"
+        Add-CaptureDiagnostic -Kind $Kind -Name $Name -Status 'failed' -Message $message
+        Write-Warning "Desktop capture ($Kind) failed: $message"
         return $null
     }
 }
@@ -464,6 +494,7 @@ try {
         GuestComputerName = $env:COMPUTERNAME
         Screenshots = @($launchScreenshot, $finalScreenshot) | Where-Object { $_ }
         UiAutomationSnapshots = @($launchUiSnapshot, $finalUiSnapshot) | Where-Object { $_ }
+        CaptureDiagnostics = @($script:captureDiagnostics)
         ApplicationEventCount = @($crashEvents).Count
     }
     $result | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $resultPath -Encoding UTF8
