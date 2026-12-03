@@ -100,6 +100,9 @@ $script:trackedProcessStartTicks = @{}
 function Get-CimProcessStartTicks($Item) {
     if (-not $Item.CreationDate) { return $null }
     try {
+        if ($Item.CreationDate -is [datetime]) {
+            return $Item.CreationDate.ToUniversalTime().Ticks
+        }
         return [System.Management.ManagementDateTimeConverter]::ToDateTime(
             [string]$Item.CreationDate
         ).ToUniversalTime().Ticks
