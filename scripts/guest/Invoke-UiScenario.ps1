@@ -44,12 +44,15 @@ function Invoke-UiScenario {
         $timeoutMs = if ($step.timeoutMs) { [Math]::Min([int]$step.timeoutMs, 120000) } else { 10000 }
         $startedAt = Get-Date
         $target = $null
+        $targetName = $null
         $errorMessage = $null
         try {
             if ($action -eq 'screenshot') {
-                if ($ScreenshotAction) {
-                    $shotName = if ($step.name) { [string]$step.name } else { 'scenario-{0:D2}' -f $stepNumber }
-                    $null = & $ScreenshotAction $shotName
+                if (-not $ScreenshotAction) { throw 'Screenshot action is unavailable in this session.' }
+                $shotName = if ($step.name) { [string]$step.name } else { 'scenario-{0:D2}' -f $stepNumber }
+                $shotPath = & $ScreenshotAction $shotName
+                if (-not $shotPath -or -not (Test-Path -LiteralPath ([string]$shotPath) -PathType Leaf)) {
+                    throw 'Screenshot capture did not produce an output file.'
                 }
             } else {
                 $deadline = (Get-Date).AddMilliseconds($timeoutMs)
@@ -66,6 +69,8 @@ function Invoke-UiScenario {
                     throw "Target not found before timeout. Match by automationId, name, controlType, and/or processId."
                 }
 
+                try { $targetName = [string]$target.Current.Name } catch { $targetName = [string]$step.name }
+
                 switch ($action) {
                     'waitfor' { }
                     'assertexists' { }
@@ -74,6 +79,11 @@ function Invoke-UiScenario {
                     }
                     'asserttext' {
                         $actual = [string]$target.Current.Name
+                        $valuePattern = $null
+                        if ($target.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$valuePattern)) {
+                            $valueText = [string]$valuePattern.Current.Value
+                            if (-not [string]::IsNullOrEmpty($valueText)) { $actual = $valueText }
+                        }
                         if ($step.contains -and $actual -notlike ('*' + [string]$step.contains + '*')) {
                             throw "Expected text containing '$($step.contains)' but found '$actual'."
                         }
@@ -107,7 +117,7 @@ function Invoke-UiScenario {
             $results.Add([pscustomobject]@{
                 Step = $stepNumber
                 Action = $action
-                Target = if ($target) { $target.Current.Name } else { $null }
+                Target = $targetName
                 AutomationId = if ($step.automationId) { [string]$step.automationId } else { $null }
                 Status = 'passed'
                 DurationMs = [int]((Get-Date) - $startedAt).TotalMilliseconds
@@ -118,7 +128,7 @@ function Invoke-UiScenario {
             $results.Add([pscustomobject]@{
                 Step = $stepNumber
                 Action = $action
-                Target = if ($target) { $target.Current.Name } else { $null }
+                Target = $targetName
                 AutomationId = if ($step.automationId) { [string]$step.automationId } else { $null }
                 Status = 'failed'
                 DurationMs = [int]((Get-Date) - $startedAt).TotalMilliseconds
