@@ -1,15 +1,12 @@
 [CmdletBinding()]
 param(
     [ValidateRange(60, 1800)][int]$TimeoutSeconds = 240,
-    [string]$Configuration = 'Release'
+    [string]$Configuration = 'Release',
+    [switch]$ValidateOnly
 )
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$hostReport = & (Join-Path $PSScriptRoot 'Test-Host.ps1')
-if (-not $hostReport.SandboxReady) {
-    throw 'Sandbox integration test requires a supported Windows host with Windows Sandbox enabled and virtualization active.'
-}
 $dotnet = Get-Command dotnet -ErrorAction SilentlyContinue
 if (-not $dotnet) { throw '.NET SDK is required to build the self-contained WinForms integration fixture.' }
 
@@ -92,11 +89,33 @@ $project | Set-Content -LiteralPath $projectPath -Encoding UTF8
 $source | Set-Content -LiteralPath $sourcePath -Encoding UTF8
 $scenario | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $scenarioPath -Encoding UTF8
 
+$validatedScenario = & (Join-Path $PSScriptRoot 'Test-UiScenario.ps1') -Path $scenarioPath
+if (@($validatedScenario.steps).Count -ne 5) {
+    throw 'Generated integration scenario must contain exactly five UI Automation steps.'
+}
+
 Write-Host 'Publishing self-contained Windows GUI fixture...' -ForegroundColor Cyan
 & $dotnet.Source publish $projectPath --configuration $Configuration --runtime win-x64 --self-contained true --output $publishPath
 if ($LASTEXITCODE -ne 0) { throw "Fixture publish failed with exit code $LASTEXITCODE." }
 $exePath = Join-Path $publishPath 'SandboxIntegrationFixture.exe'
 if (-not (Test-Path -LiteralPath $exePath -PathType Leaf)) { throw "Published fixture executable was not found: $exePath" }
+
+if ($ValidateOnly) {
+    [pscustomobject]@{
+        Status = 'validated'
+        ScenarioPath = $scenarioPath
+        ScenarioStepCount = @($validatedScenario.steps).Count
+        FixtureExecutable = $exePath
+        FixtureSizeBytes = (Get-Item -LiteralPath $exePath).Length
+        SandboxExecuted = $false
+    }
+    return
+}
+
+$hostReport = & (Join-Path $PSScriptRoot 'Test-Host.ps1')
+if (-not $hostReport.SandboxReady) {
+    throw 'Sandbox integration test requires a supported Windows host with Windows Sandbox enabled and virtualization active.'
+}
 
 $sessionRoot = Join-Path $repoRoot 'artifacts\sessions'
 New-Item -ItemType Directory -Path $sessionRoot -Force | Out-Null
