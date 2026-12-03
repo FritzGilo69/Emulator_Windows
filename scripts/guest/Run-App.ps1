@@ -96,6 +96,7 @@ function Save-DesktopScreenshot([string]$Name) {
 # Keep the CIM creation timestamp beside every tracked PID and revalidate before
 # waiting for or terminating a process.
 $script:trackedProcessStartTicks = @{}
+$script:untrackableRootProcessIds = @{}
 
 function Get-CimProcessStartTicks($Item) {
     if (-not $Item.CreationDate) { return $null }
@@ -140,7 +141,7 @@ function Get-ProcessTreeIds([int[]]$RootIds, [int[]]$KnownIds) {
         foreach ($rootId in $RootIds) {
             # A root is eligible only if it survived the initial inventory pass.
             # Once absent/stale, never re-adopt the same numeric PID later.
-            if ([int]$rootId -notin $ids) { continue }
+            if ([int]$rootId -notin $ids -or $script:untrackableRootProcessIds.ContainsKey([int]$rootId)) { continue }
             $root = $byId[[int]$rootId]
             if (-not $root) { continue }
             $ticks = Get-CimProcessStartTicks $root
@@ -174,6 +175,13 @@ function Get-ProcessTreeIds([int[]]$RootIds, [int[]]$KnownIds) {
             }
         }
     } catch {
+        # If the first identity snapshot fails, fail closed for roots that have
+        # not yet been fingerprinted; a later PID reuse must not be adopted.
+        foreach ($rootId in $RootIds) {
+            if (-not $script:trackedProcessStartTicks.ContainsKey([int]$rootId)) {
+                $script:untrackableRootProcessIds[[int]$rootId] = $true
+            }
+        }
         Write-Warning "Could not refresh child-process inventory: $($_.Exception.Message)"
     }
     return @($ids | Select-Object -Unique)
