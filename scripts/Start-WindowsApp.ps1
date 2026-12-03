@@ -15,7 +15,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $hostCheck = & (Join-Path $PSScriptRoot 'Test-Host.ps1')
-if ($LASTEXITCODE -ne 0) {
+if (-not $hostCheck.SandboxReady) {
     throw 'Windows Sandbox host prerequisites are not satisfied. See diagnostics above.'
 }
 
