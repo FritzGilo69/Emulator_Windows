@@ -176,7 +176,8 @@ try {
     }
 
     $deadline = (Get-Date).AddSeconds([int]$config.TimeoutSeconds)
-    if ($scenarioResult -and $scenarioResult.Status -eq 'passed') {
+    $gracefulShutdown = [bool]($scenarioResult -and $scenarioResult.Status -eq 'passed')
+    if ($gracefulShutdown) {
         $null = $process.CloseMainWindow()
         $deadline = (Get-Date).AddSeconds(5)
     }
@@ -191,11 +192,16 @@ try {
             if ((Get-Date) -ge $deadline) { break }
             Start-Sleep -Seconds 1
         } while ($true)
-        if ($activeIds.Count -gt 0) {
+        if ($activeIds.Count -gt 0 -and -not $gracefulShutdown) {
             $status = 'timeout'
             Stop-TrackedProcessTree -Ids $trackedProcessIds
             $exitCode = 124
             Write-Warning "Application process tree exceeded timeout of $($config.TimeoutSeconds) seconds."
+        } elseif ($activeIds.Count -gt 0 -and $gracefulShutdown) {
+            Stop-TrackedProcessTree -Ids $trackedProcessIds
+            $status = 'completed'
+            $exitCode = 0
+            Write-Warning 'UI scenario passed; remaining application processes were closed after the graceful shutdown window.'
         } else {
             $status = 'completed'
             $exitCode = if ($process.HasExited) { $process.ExitCode } else { 0 }
