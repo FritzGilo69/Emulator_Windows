@@ -57,6 +57,14 @@ jobs:
             throw 'Build fixture did not produce its expected output.'
           }
 
+      - name: Exercise .NET project build runner
+        shell: pwsh
+        run: |
+          ./scripts/Build-Project.ps1 -Path ./tests/fixtures/dotnet-project/Fixture.csproj
+          if (-not (Test-Path ./tests/fixtures/dotnet-project/bin/Release/net8.0/Fixture.dll)) {
+            throw '.NET build fixture did not produce its expected assembly.'
+          }
+
       - name: Install Node dependencies
         run: npm install
 
