@@ -335,8 +335,6 @@ try {
                     if ($worker.HasExited) { $workerTimedOut = $false }
                     else { Write-Warning "Could not stop timed-out UI scenario worker: $($_.Exception.Message)" }
                 }
-                    Write-Warning "Could not stop timed-out UI scenario worker: $($_.Exception.Message)"
-                }
                 break
             }
             $null = $worker.WaitForExit(100)
