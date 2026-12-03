@@ -36,7 +36,7 @@ try {
 
     $changedOutput = & (Join-Path $PSScriptRoot '..\scripts\Compare-Screenshots.ps1') -BaselinePath $baseline -CurrentPath $changed -OutputDirectory (Join-Path $root 'changed-report') -MaxChangedPixelPercent 0.1
     if ($changedOutput.Status -ne 'regression' -or $changedOutput.ChangedPixels -ne 2) {
-        throw "One changed pixel should be reported as a regression; got $($changedOutput | ConvertTo-Json -Compress)."
+        throw "Two changed pixels should be reported as a regression; got $($changedOutput | ConvertTo-Json -Compress)."
     }
     $report = Get-Content -LiteralPath (Join-Path $root 'changed-report\visual-diff.json') -Raw | ConvertFrom-Json
     if ($report.ChangedPixels -ne 2 -or $report.Status -ne 'regression') {
