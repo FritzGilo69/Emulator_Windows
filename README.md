@@ -8,7 +8,7 @@ A local-first Windows and web project test bench. It provisions disposable Windo
 
 - Run user-supplied `.exe` and `.msi` installers in an isolated Windows guest.
 - Keep the guest desktop visible so a human can inspect and interact with the real application UI.
-- Capture process output, exit codes, environment diagnostics, and test artifacts.
+- Capture session logs, exit codes, environment diagnostics, screenshots, and test artifacts.
 - Run web projects in Chromium, Firefox, and WebKit with screenshots, video, traces, and HTML reports.
 - Make setup requirements and unsupported host configurations explicit.
 
