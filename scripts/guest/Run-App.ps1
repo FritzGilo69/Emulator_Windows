@@ -20,6 +20,8 @@ $started = Get-Date
 $config = $null
 $scenarioResult = $null
 $script:captureDiagnostics = @()
+$appManifestVerified = $false
+$appManifest = $null
 
 
 function Write-SessionHeartbeat([string]$Phase, [int[]]$ActiveIds = @()) {
@@ -322,20 +324,34 @@ try {
     $sessionDeadline = (Get-Date).AddSeconds([int]$config.TimeoutSeconds)
     $script:sessionDeadline = $sessionDeadline
     $inputRoot = Split-Path -Parent $ConfigPath
+    Import-Module (Join-Path $inputRoot 'ArtifactManifest.psm1') -Force
+    $manifestPath = Join-Path $inputRoot ([string]$config.AppManifestFileName)
+    if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
+        throw "Application integrity manifest is missing: $manifestPath"
+    }
+    $appManifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+    $sourceAppDir = Join-Path $inputRoot 'app'
+    $null = Test-ArtifactManifest -Root $sourceAppDir -Manifest $appManifest
     $sourcePath = Join-Path $inputRoot ([string]$config.AppRelativePath)
     if (-not (Test-Path -LiteralPath $sourcePath -PathType Leaf)) {
         throw "Input application not found: $sourcePath"
     }
 
     $guestAppDir = Join-Path (Join-Path $env:TEMP 'EmulatorWindows') ([string]$config.SessionId)
-    New-Item -ItemType Directory -Force -Path $guestAppDir | Out-Null
-    if ([bool]$config.IncludeSiblingFiles) {
-        $sourceAppDir = Join-Path $inputRoot 'app'
-        Get-ChildItem -LiteralPath $sourceAppDir -Force |
-            Copy-Item -Destination $guestAppDir -Recurse -Force
-    } else {
-        Copy-Item -LiteralPath $sourcePath -Destination (Join-Path $guestAppDir ([string]$config.AppFileName)) -Force
+    if (Test-Path -LiteralPath $guestAppDir) {
+        Remove-Item -LiteralPath $guestAppDir -Recurse -Force
     }
+    New-Item -ItemType Directory -Force -Path $guestAppDir | Out-Null
+    foreach ($entry in @($appManifest.Files)) {
+        $relativePath = ([string]$entry.Path).Replace('/', [IO.Path]::DirectorySeparatorChar)
+        $sourceFile = Join-Path $sourceAppDir $relativePath
+        $destinationFile = Join-Path $guestAppDir $relativePath
+        $destinationParent = Split-Path -Parent $destinationFile
+        New-Item -ItemType Directory -Force -Path $destinationParent | Out-Null
+        Copy-Item -LiteralPath $sourceFile -Destination $destinationFile -Force
+    }
+    $null = Test-ArtifactManifest -Root $guestAppDir -Manifest $appManifest
+    $appManifestVerified = $true
     $guestAppPath = Join-Path $guestAppDir ([string]$config.AppFileName)
 
     if ([bool]$config.Install) {
@@ -507,6 +523,9 @@ try {
         AppFileName = if ($config) { $config.AppFileName } else { $null }
         Install = if ($config) { [bool]$config.Install } else { $false }
         IncludeSiblingFiles = if ($config) { [bool]$config.IncludeSiblingFiles } else { $false }
+        AppManifestVerified = [bool]$appManifestVerified
+        AppManifestFileCount = if ($appManifest) { [int]$appManifest.FileCount } else { 0 }
+        AppManifestTotalBytes = if ($appManifest) { [long]$appManifest.TotalBytes } else { 0 }
         NetworkingEnabled = if ($config) { [bool]$config.NetworkingEnabled } else { $false }
         UiScenarioStatus = if ($scenarioResult) { $scenarioResult.Status } else { 'not-run' }
         UiScenarioPassed = if ($scenarioResult) { $scenarioResult.Passed } else { 0 }
