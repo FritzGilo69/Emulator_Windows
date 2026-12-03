@@ -54,6 +54,11 @@ jobs:
         run: |
           ./tests/Test-UiScenarioValidation.ps1
 
+      - name: Test session history and artifact viewer
+        shell: pwsh
+        run: |
+          ./tests/Test-SessionViewer.ps1
+
       - name: Exercise Node project build runner
         shell: pwsh
         run: |
