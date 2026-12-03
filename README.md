@@ -38,7 +38,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\scripts\Start-WindowsApp.ps1 -Path .\samples\YourApp.exe
 ```
 
-The launcher creates a session under `artifacts\sessions\`, generates a `.wsb` configuration, and opens the real Windows Sandbox desktop. The guest copies the supplied app from a read-only host share before launching it. Results are written to the session's output share.
+The launcher creates a session under `artifacts\sessions\`, generates a `.wsb` configuration, and opens the real Windows Sandbox desktop. The guest copies the supplied app from a read-only host share before launching it. Results are written to the session's output share (`result.json`, `guest-transcript.txt`, `application-events.json`, screenshots, and UI Automation snapshots).
 
 For MSI packages:
 
@@ -83,7 +83,8 @@ samples/                   # user-provided test binaries; ignored by git
 - [x] Establish native Windows Sandbox + Playwright architecture.
 - [x] Host readiness diagnostics and disposable EXE/MSI session launcher.
 - [x] Playwright cross-browser smoke harness with failure artifacts.
-- [ ] Add guest-side UI Automation snapshots and structured control actions.
+- [x] Capture guest screenshots, UI Automation snapshots, and Windows application crash events.
+- [ ] Add structured guest-side UI control actions (click/type/invoke) and richer assertions.
 - [ ] Add session history and artifact viewer.
 - [ ] Add persistent VM backend (Hyper-V / QEMU) for workflows requiring snapshots and long-lived state.
 - [ ] Add CI validation on Windows runners and end-to-end guest tests.
