@@ -74,6 +74,11 @@ jobs:
         run: |
           ./tests/Test-SessionHeartbeat.ps1
 
+      - name: Test application staging integrity manifests
+        shell: pwsh
+        run: |
+          ./tests/Test-ArtifactManifest.ps1
+
       - name: Test screenshot baseline management
         shell: pwsh
         run: |
