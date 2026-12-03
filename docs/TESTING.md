@@ -9,6 +9,19 @@ The Windows CI workflow:
 - Runs TypeScript strict type-checking.
 - Starts a dependency-free local fixture website and runs the Playwright smoke test in all three browser projects.
 
+## Build and scenario validation
+
+CI validates the example UI scenario file and executes a small Node build fixture and a .NET build fixture through `Build-Project.ps1`. On a Windows development host, also build a representative `.sln`, `.slnx`, or `.vcxproj` from the actual project.
+
+For UI Automation, launch a known-good test application with a scenario that:
+- Waits for a window by AutomationId
+- Sets a text field using ValuePattern
+- Invokes a button using InvokePattern
+- Asserts a visible status label
+- Captures a scenario screenshot
+
+Confirm `ui-scenario-results.json` reports each step and that a failed assertion returns a nonzero session exit code. UIA patterns vary by application framework; a control that does not expose the requested pattern must fail explicitly rather than guessing screen coordinates.
+
 ## Native Windows manual integration checks
 
 Run these on a supported Windows 10/11 Pro, Enterprise, or Education host with Windows Sandbox enabled and firmware virtualization active.
