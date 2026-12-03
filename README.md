@@ -73,7 +73,7 @@ Build a .NET solution/project or Node project before running it:
 .\scripts\Build-Project.ps1 -Path .\web-project\package.json
 ```
 
-The build runner supports `.slnx`, `.sln`, `.csproj`, and `package.json` (with a `scripts.build` entry). It uses `dotnet build` or `npm ci`/ `npm install` followed by `npm run build`, and saves a build log plus `build-result.json` under `artifacts\builds\`. It does not yet build native C++/MSBuild projects or automatically discover which executable to launch after a multi-project solution build.
+The build runner supports `.slnx`, `.sln`, `.csproj`, `.vbproj`, `.fsproj`, `.vcxproj`, and `package.json` (with a `scripts.build` entry). It uses `dotnet build`, Visual Studio MSBuild for C++ projects, or `npm ci`/`npm install` followed by `npm run build`, and saves a build log plus `build-result.json` under `artifacts\builds\`. It does not yet automatically discover which executable to launch after a multi-project solution build.
 
 For MSI packages:
 
