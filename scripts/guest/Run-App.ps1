@@ -138,6 +138,13 @@ try {
     $timeoutMs = [int]$config.TimeoutSeconds * 1000
     if ($scenarioResult -and $scenarioResult.Status -ne 'passed') {
         Write-Warning 'UI scenario failed; application process was stopped.'
+    } elseif ($scenarioResult -and $scenarioResult.Status -eq 'passed') {
+        $null = $process.CloseMainWindow()
+        if (-not $process.WaitForExit(5000)) {
+            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+        }
+        $status = 'completed'
+        $exitCode = 0
     } elseif (-not $process.WaitForExit($timeoutMs)) {
         $status = 'timeout'
         Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
