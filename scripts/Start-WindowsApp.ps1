@@ -55,6 +55,20 @@ if ($IncludeSiblingFiles) {
     Copy-Item -LiteralPath $source -Destination (Join-Path $inputDir $appName)
 }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'guest\Run-App.ps1') -Destination (Join-Path $inputDir 'Run-App.ps1')
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'guest\Invoke-UiScenario.ps1') -Destination (Join-Path $inputDir 'Invoke-UiScenario.ps1')
+$scenarioFileName = $null
+if ($ScenarioPath) {
+    $scenarioSource = (Resolve-Path -LiteralPath $ScenarioPath).Path
+    $scenario = Get-Content -LiteralPath $scenarioSource -Raw | ConvertFrom-Json
+    if (-not $scenario.steps -or $scenario.steps.Count -eq 0) { throw 'Scenario JSON must contain a non-empty steps array.' }
+    $allowedActions = @('waitfor', 'assertexists', 'assertenabled', 'asserttext', 'setvalue', 'click', 'screenshot')
+    foreach ($step in $scenario.steps) {
+        if ([string]$step.action -notin $allowedActions) { throw "Unsupported scenario action '$($step.action)'." }
+        if ($step.action -ne 'screenshot' -and -not ($step.automationId -or $step.name)) { throw "Scenario action '$($step.action)' must specify automationId or name." }
+    }
+    $scenarioFileName = 'scenario.json'
+    Copy-Item -LiteralPath $scenarioSource -Destination (Join-Path $inputDir $scenarioFileName)
+}
 
 $config = [ordered]@{
     SessionId = $sessionId
