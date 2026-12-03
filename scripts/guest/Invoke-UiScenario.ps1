@@ -16,6 +16,26 @@ function Test-ScenarioTextMatches {
     return $true
 }
 
+function Wait-ScenarioTextMatch {
+    param(
+        [Parameter(Mandatory = $true)][scriptblock]$GetActual,
+        [Parameter(Mandatory = $true)]$Step,
+        [Parameter(Mandatory = $true)][datetime]$Deadline,
+        [ValidateRange(1, 1000)][int]$PollIntervalMs = 100
+    )
+
+    do {
+        $actual = & $GetActual
+        if (Test-ScenarioTextMatches -Actual ([string]$actual) -Step $Step) {
+            return [pscustomobject]@{ Matched = $true; Actual = [string]$actual }
+        }
+        if ((Get-Date) -ge $Deadline) { break }
+        Start-Sleep -Milliseconds $PollIntervalMs
+    } while ((Get-Date) -lt $Deadline)
+
+    return [pscustomobject]@{ Matched = $false; Actual = [string]$actual }
+}
+
 function Get-ScenarioElement {
     param([Parameter(Mandatory = $true)]$Step)
 
@@ -100,17 +120,22 @@ function Invoke-UiScenario {
                         if (-not $target.Current.IsEnabled) { throw 'Expected target to be enabled.' }
                     }
                     'asserttext' {
-                        $actual = [string]$target.Current.Name
-                        $valuePattern = $null
-                        if ($target.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$valuePattern)) {
-                            $valueText = [string]$valuePattern.Current.Value
-                            if (-not [string]::IsNullOrEmpty($valueText)) { $actual = $valueText }
-                        }
-                        if (-not (Test-ScenarioTextMatches -Actual $actual -Step $step)) {
-                            if ($step.PSObject.Properties['contains'] -and $null -ne $step.contains) {
-                                throw "Expected text containing '$($step.contains)' but found '$actual'."
+                        $textMatch = Wait-ScenarioTextMatch -Step $step -Deadline $deadline -GetActual {
+                            $currentTarget = Get-ScenarioElement -Step $step
+                            if (-not $currentTarget) { return '' }
+                            $currentText = [string]$currentTarget.Current.Name
+                            $valuePattern = $null
+                            if ($currentTarget.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$valuePattern)) {
+                                $valueText = [string]$valuePattern.Current.Value
+                                if (-not [string]::IsNullOrEmpty($valueText)) { $currentText = $valueText }
                             }
-                            throw "Expected exact text '$($step.equals)' but found '$actual'."
+                            $currentText
+                        }
+                        if (-not $textMatch.Matched) {
+                            if ($step.PSObject.Properties['contains'] -and $null -ne $step.contains) {
+                                throw "Expected text containing '$($step.contains)' before timeout but found '$($textMatch.Actual)'."
+                            }
+                            throw "Expected exact text '$($step.equals)' before timeout but found '$($textMatch.Actual)'."
                         }
                     }
                     'setvalue' {
