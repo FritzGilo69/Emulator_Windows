@@ -1,0 +1,16 @@
+{
+  "name": "emulator-windows",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Disposable Windows app and cross-browser web project test bench",
+  "scripts": {
+    "test:web": "playwright test",
+    "test:web:ui": "playwright test --ui",
+    "test:web:headed": "playwright test --headed",
+    "test:web:report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.55.0",
+    "typescript": "^5.8.3"
+  }
+}
