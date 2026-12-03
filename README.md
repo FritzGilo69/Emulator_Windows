@@ -62,7 +62,7 @@ Start with [samples/ui-scenario.example.json](samples/ui-scenario.example.json),
 .\scripts\Start-WindowsApp.ps1 -Path .\build\MyApp.exe -IncludeSiblingFiles -ScenarioPath .\samples\my-scenario.json
 ```
 
-The session records `ui-scenario-results.json`; any failed assertion makes the session exit nonzero. Each action can set `timeoutMs` (maximum 120 seconds). Match a control by `automationId` or `name`, and optionally narrow by `controlType` (for example `ControlType.Button`) or `processId`.
+The session records `ui-scenario-results.json`; any failed assertion makes the session exit nonzero. Each action can set `timeoutMs` (maximum 120 seconds). Match a control by `automationId` or `name`, and optionally narrow by `controlType` (for example `ControlType.Button`) or `processId`. Text assertions read a control's ValuePattern value when available (useful for text inputs), falling back to its accessible name. Screenshot steps fail explicitly if capture does not produce an image, and action evidence retains the target name even when the action closes the window.
 
 ### Build source projects
 
