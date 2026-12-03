@@ -118,19 +118,53 @@ $result = Get-Content -LiteralPath $resultPath -Raw | ConvertFrom-Json
 if ($result.Status -ne 'completed' -or $result.ExitCode -ne 0) {
     throw "Sandbox fixture did not complete successfully (status=$($result.Status), exit=$($result.ExitCode))."
 }
-if ($result.UiScenarioStatus -ne 'passed' -or [int]$result.UiScenarioFailed -ne 0) {
-    throw "UI Automation scenario did not pass (status=$($result.UiScenarioStatus), failed=$($result.UiScenarioFailed))."
+if ($result.UiScenarioStatus -ne 'passed' -or [int]$result.UiScenarioFailed -ne 0 -or [int]$result.UiScenarioPassed -ne 5) {
+    throw "UI Automation scenario did not pass all five expected steps (status=$($result.UiScenarioStatus), passed=$($result.UiScenarioPassed), failed=$($result.UiScenarioFailed))."
 }
-$screenshots = @(Get-ChildItem -LiteralPath (Join-Path $sessionOutput 'screenshots') -Filter '*.png' -File -ErrorAction SilentlyContinue)
-if ($screenshots.Count -lt 1) { throw 'Sandbox session completed without producing a desktop screenshot.' }
+
+$scenarioResultsPath = Join-Path $sessionOutput 'ui-scenario-results.json'
+if (-not (Test-Path -LiteralPath $scenarioResultsPath -PathType Leaf)) {
+    throw "Guest did not publish detailed UI scenario evidence: $scenarioResultsPath"
+}
+$scenarioEvidence = Get-Content -LiteralPath $scenarioResultsPath -Raw | ConvertFrom-Json
+$failedSteps = @($scenarioEvidence.Steps | Where-Object { $_.Status -ne 'passed' })
+if ($scenarioEvidence.Status -ne 'passed' -or $scenarioEvidence.Total -ne 5 -or $failedSteps.Count -ne 0) {
+    throw "Detailed UI scenario evidence is incomplete or contains failed steps: $scenarioResultsPath"
+}
+
+$screenshotDirectory = Join-Path $sessionOutput 'screenshots'
+$expectedScreenshot = Join-Path $screenshotDirectory 'integration-complete.png'
+if (-not (Test-Path -LiteralPath $expectedScreenshot -PathType Leaf)) {
+    throw "The scenario's final screenshot is missing: $expectedScreenshot"
+}
+Add-Type -AssemblyName System.Drawing
+$verificationImage = [System.Drawing.Image]::FromFile($expectedScreenshot)
+try {
+    if ($verificationImage.Width -lt 320 -or $verificationImage.Height -lt 200) {
+        throw "Captured desktop screenshot has unexpected dimensions: $($verificationImage.Width)x$($verificationImage.Height)"
+    }
+    $screenshotWidth = $verificationImage.Width
+    $screenshotHeight = $verificationImage.Height
+} finally {
+    $verificationImage.Dispose()
+}
+$screenshots = @(Get-ChildItem -LiteralPath $screenshotDirectory -Filter '*.png' -File -ErrorAction SilentlyContinue)
+if ($screenshots.Count -lt 2) { throw 'Sandbox session did not produce both launch and scenario screenshots.' }
+if (-not $result.Screenshots -or @($result.Screenshots).Count -lt 1) {
+    throw 'Guest result JSON does not list its captured screenshots.'
+}
 
 [pscustomobject]@{
     Status = 'passed'
     SessionDirectory = $newSessions[0].FullName
     ResultPath = $resultPath
+    ScenarioEvidencePath = $scenarioResultsPath
     UiScenarioStatus = $result.UiScenarioStatus
     UiScenarioPassed = $result.UiScenarioPassed
     UiScenarioFailed = $result.UiScenarioFailed
     ScreenshotCount = $screenshots.Count
+    VerifiedScreenshot = $expectedScreenshot
+    ScreenshotWidth = $screenshotWidth
+    ScreenshotHeight = $screenshotHeight
     AppExecutable = $exePath
 }
