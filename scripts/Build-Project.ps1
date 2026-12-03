@@ -13,7 +13,7 @@ $source = (Resolve-Path -LiteralPath $Path).Path
 if (Test-Path -LiteralPath $source -PathType Container) {
     $solution = Get-ChildItem -LiteralPath $source -Filter *.slnx -File | Select-Object -First 1
     if (-not $solution) { $solution = Get-ChildItem -LiteralPath $source -Filter *.sln -File | Select-Object -First 1 }
-    $project = Get-ChildItem -LiteralPath $source -Include *.csproj,*.vbproj,*.fsproj,*.vcxproj -File | Select-Object -First 1
+    $project = Get-ChildItem -LiteralPath $source -File | Where-Object { $_.Extension -in '.csproj', '.vbproj', '.fsproj', '.vcxproj' } | Select-Object -First 1
     $package = Join-Path $source 'package.json'
     if ($solution) { $source = $solution.FullName }
     elseif ($project) { $source = $project.FullName }
