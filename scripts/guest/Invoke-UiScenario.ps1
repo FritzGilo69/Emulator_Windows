@@ -1,3 +1,21 @@
+function Test-ScenarioTextMatches {
+    param(
+        [AllowNull()][string]$Actual,
+        [Parameter(Mandatory = $true)]$Step
+    )
+
+    if ($null -eq $Actual) { $Actual = '' }
+    $hasContains = $Step.PSObject.Properties['contains'] -and $null -ne $Step.contains
+    $hasEquals = $Step.PSObject.Properties['equals'] -and $null -ne $Step.equals
+    if ($hasContains -and $Actual.IndexOf([string]$Step.contains, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
+        return $false
+    }
+    if ($hasEquals -and -not [string]::Equals($Actual, [string]$Step.equals, [StringComparison]::OrdinalIgnoreCase)) {
+        return $false
+    }
+    return $true
+}
+
 function Get-ScenarioElement {
     param([Parameter(Mandatory = $true)]$Step)
 
@@ -88,10 +106,10 @@ function Invoke-UiScenario {
                             $valueText = [string]$valuePattern.Current.Value
                             if (-not [string]::IsNullOrEmpty($valueText)) { $actual = $valueText }
                         }
-                        if ($step.contains -and $actual -notlike ('*' + [string]$step.contains + '*')) {
-                            throw "Expected text containing '$($step.contains)' but found '$actual'."
-                        }
-                        if ($step.equals -and $actual -ne [string]$step.equals) {
+                        if (-not (Test-ScenarioTextMatches -Actual $actual -Step $step)) {
+                            if ($step.PSObject.Properties['contains'] -and $null -ne $step.contains) {
+                                throw "Expected text containing '$($step.contains)' but found '$actual'."
+                            }
                             throw "Expected exact text '$($step.equals)' but found '$actual'."
                         }
                     }
