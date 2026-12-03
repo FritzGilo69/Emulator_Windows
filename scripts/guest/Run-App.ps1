@@ -152,6 +152,7 @@ try {
         SessionId = if ($config) { $config.SessionId } else { $null }
         AppFileName = if ($config) { $config.AppFileName } else { $null }
         Install = if ($config) { [bool]$config.Install } else { $false }
+        NetworkingEnabled = if ($config) { [bool]$config.NetworkingEnabled } else { $false }
         Status = $status
         ExitCode = $exitCode
         ProcessId = $processId
