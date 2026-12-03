@@ -12,6 +12,9 @@ $screenshotDir = Join-Path $outputDir 'screenshots'
 $exitCode = 1
 $status = 'failed'
 $processId = $null
+$trackedProcessIds = @()
+$processTreeExitCodes = @()
+$launchProcessExitedAtUtc = $null
 $started = Get-Date
 $config = $null
 $scenarioResult = $null
@@ -89,6 +92,41 @@ function Save-DesktopScreenshot([string]$Name) {
     }
 }
 
+function Get-ProcessTreeIds([int[]]$RootIds, [int[]]$KnownIds) {
+    $ids = @($KnownIds | Select-Object -Unique)
+    try {
+        $all = @(Get-CimInstance -ClassName Win32_Process -ErrorAction Stop)
+        $changed = $true
+        while ($changed) {
+            $changed = $false
+            foreach ($item in $all) {
+                $candidate = [int]$item.ProcessId
+                if ($candidate -notin $ids -and [int]$item.ParentProcessId -in $ids) {
+                    $ids += $candidate
+                    $changed = $true
+                }
+            }
+        }
+    } catch {
+        Write-Warning "Could not refresh child-process inventory: $($_.Exception.Message)"
+    }
+    return @($ids | Select-Object -Unique)
+}
+
+function Get-ActiveTrackedProcessIds([int[]]$Ids) {
+    $active = @()
+    foreach ($id in $Ids) {
+        if (Get-Process -Id $id -ErrorAction SilentlyContinue) { $active += [int]$id }
+    }
+    return $active
+}
+
+function Stop-TrackedProcessTree([int[]]$Ids) {
+    foreach ($id in @($Ids | Select-Object -Unique | Sort-Object -Descending)) {
+        Stop-Process -Id $id -Force -ErrorAction SilentlyContinue
+    }
+}
+
 try {
     New-Item -ItemType Directory -Force -Path $screenshotDir | Out-Null
     Start-Transcript -LiteralPath $logPath -Force | Out-Null
@@ -117,7 +155,9 @@ try {
         $process = Start-Process -FilePath $guestAppPath -ArgumentList ([string]$config.Arguments) -WorkingDirectory $guestAppDir -PassThru
     }
     $processId = $process.Id
+    $trackedProcessIds = @([int]$process.Id)
     Start-Sleep -Seconds 3
+    $trackedProcessIds = Get-ProcessTreeIds -RootIds @([int]$process.Id) -KnownIds $trackedProcessIds
     $launchScreenshot = Save-DesktopScreenshot '01-after-launch'
     $launchUiSnapshot = Save-UiAutomationSnapshot 'ui-01-after-launch'
 
@@ -135,25 +175,40 @@ try {
         }
     }
 
-    $timeoutMs = [int]$config.TimeoutSeconds * 1000
-    if ($scenarioResult -and $scenarioResult.Status -ne 'passed') {
-        Write-Warning 'UI scenario failed; application process was stopped.'
-    } elseif ($scenarioResult -and $scenarioResult.Status -eq 'passed') {
+    $deadline = (Get-Date).AddSeconds([int]$config.TimeoutSeconds)
+    if ($scenarioResult -and $scenarioResult.Status -eq 'passed') {
         $null = $process.CloseMainWindow()
-        if (-not $process.WaitForExit(5000)) {
-            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
-        }
-        $status = 'completed'
-        $exitCode = 0
-    } elseif (-not $process.WaitForExit($timeoutMs)) {
-        $status = 'timeout'
-        Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
-        $exitCode = 124
-        Write-Warning "Application exceeded timeout of $($config.TimeoutSeconds) seconds."
-    } else {
-        $exitCode = $process.ExitCode
-        $status = if ($exitCode -eq 0) { 'completed' } else { 'nonzero-exit' }
+        $deadline = (Get-Date).AddSeconds(5)
     }
+    if ($scenarioResult -and $scenarioResult.Status -ne 'passed') {
+        Write-Warning 'UI scenario failed; the tracked application process tree will be stopped.'
+        Stop-TrackedProcessTree -Ids $trackedProcessIds
+    } else {
+        do {
+            $trackedProcessIds = Get-ProcessTreeIds -RootIds @([int]$process.Id) -KnownIds $trackedProcessIds
+            $activeIds = @(Get-ActiveTrackedProcessIds -Ids $trackedProcessIds)
+            if ($activeIds.Count -eq 0) { break }
+            if ((Get-Date) -ge $deadline) { break }
+            Start-Sleep -Seconds 1
+        } while ($true)
+        if ($activeIds.Count -gt 0) {
+            $status = 'timeout'
+            Stop-TrackedProcessTree -Ids $trackedProcessIds
+            $exitCode = 124
+            Write-Warning "Application process tree exceeded timeout of $($config.TimeoutSeconds) seconds."
+        } else {
+            $status = 'completed'
+            $exitCode = if ($process.HasExited) { $process.ExitCode } else { 0 }
+        }
+    }
+    if ($process.HasExited) { $launchProcessExitedAtUtc = (Get-Date).ToUniversalTime().ToString('o') }
+    foreach ($trackedId in $trackedProcessIds) {
+        try {
+            $tracked = Get-Process -Id $trackedId -ErrorAction Stop
+            if ($tracked.HasExited) { $processTreeExitCodes += [pscustomobject]@{ ProcessId = $trackedId; ExitCode = $tracked.ExitCode } }
+        } catch {}
+    }
+    if ($scenarioResult -and $scenarioResult.Status -ne 'passed') { $status = 'ui-test-failed'; $exitCode = 2 }
 } catch {
     Write-Error $_
     $status = 'error'
@@ -184,6 +239,9 @@ try {
         Status = $status
         ExitCode = $exitCode
         ProcessId = $processId
+        TrackedProcessIds = @($trackedProcessIds)
+        ProcessTreeExitCodes = @($processTreeExitCodes)
+        LaunchProcessExitedAtUtc = $launchProcessExitedAtUtc
         StartedAtUtc = $started.ToUniversalTime().ToString('o')
         FinishedAtUtc = (Get-Date).ToUniversalTime().ToString('o')
         GuestComputerName = $env:COMPUTERNAME
