@@ -89,7 +89,7 @@ footer{color:var(--muted);font-size:12px;margin:22px 0}
 <body>
 <header><h1>Emulator Windows — Session Viewer</h1><div class="sub">Local test evidence, screenshots, logs, UI snapshots, and application events</div></header>
 <main>
-<div class="toolbar"><div><strong id="count">0 sessions</strong><div class="meta">Use Refresh after a guest session finishes to load its latest evidence.</div></div><div><input id="search" type="search" placeholder="Filter by app, session, status…"><button id="refresh" type="button">Refresh</button></div></div>
+<div class="toolbar"><div><strong id="count">0 sessions</strong><div class="meta">Re-run the viewer command after a session finishes to rebuild this report.</div></div><div><input id="search" type="search" placeholder="Filter by app, session, status…"></div></div>
 <div id="sessions" class="grid"></div><footer>Viewer data is generated locally from session output folders. No data is uploaded.</footer>
 </main>
 <script id="session-data" type="application/json">__SESSION_DATA__</script>
@@ -116,7 +116,6 @@ function render(){
  }
 }
 document.getElementById('search').addEventListener('input',render);
-document.getElementById('refresh').addEventListener('click',()=>location.reload());
 render();
 </script>
 </body>
