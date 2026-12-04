@@ -20,7 +20,10 @@ $exe = Join-Path $appRoot 'Sample.exe'
 $dll = Join-Path $nested 'runtime.dll'
 [IO.File]::WriteAllBytes($exe, [byte[]](0, 1, 2, 3, 255))
 [IO.File]::WriteAllText($dll, 'runtime dependency')
-New-Item -ItemType Directory -Path (Join-Path $appRoot '.git'), (Join-Path $appRoot '.ssh') -Force | Out-Null
+$gitDirectory = Join-Path $appRoot '.git'
+$sshDirectory = Join-Path $appRoot '.ssh'
+New-Item -ItemType Directory -Path $gitDirectory -Force | Out-Null
+New-Item -ItemType Directory -Path $sshDirectory -Force | Out-Null
 [IO.File]::WriteAllText((Join-Path $appRoot '.env'), 'API_KEY=must-not-be-staged')
 [IO.File]::WriteAllText((Join-Path $appRoot '.git\config'), 'credential.helper=store')
 [IO.File]::WriteAllText((Join-Path $appRoot '.ssh\id_ed25519'), 'private-key')
