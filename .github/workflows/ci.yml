@@ -42,7 +42,9 @@ jobs:
               $file.FullName, [ref]$tokens, [ref]$errors
             ) | Out-Null
             if ($errors.Count -gt 0) {
-              $errors | Format-List
+              foreach ($parseError in $errors) {
+                Write-Host "$($file.FullName):$($parseError.Extent.StartLineNumber):$($parseError.Extent.StartColumnNumber) $($parseError.Message)"
+              }
               throw "PowerShell syntax errors in $($file.FullName)"
             }
           }
