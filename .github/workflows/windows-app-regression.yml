@@ -1,0 +1,164 @@
+name: Windows EXE and MSI Emulator Regression
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_repository:
+        description: GitHub owner/repository containing the application
+        required: true
+        type: string
+      source_ref:
+        description: Branch, tag, or commit SHA
+        required: true
+        type: string
+        default: main
+      app_path:
+        description: EXE or MSI path relative to the checked-out application repository
+        required: true
+        type: string
+      install_msi:
+        description: Install an MSI instead of launching an EXE
+        required: false
+        type: boolean
+        default: false
+      include_sibling_files:
+        description: Stage the EXE/MSI containing folder and sibling dependencies
+        required: false
+        type: boolean
+        default: true
+      enable_networking:
+        description: Enable guest networking (only for trusted applications)
+        required: false
+        type: boolean
+        default: false
+      timeout_seconds:
+        description: Maximum guest session duration
+        required: false
+        type: number
+        default: 900
+      scenario_path:
+        description: Optional UI Automation scenario path relative to the application repository
+        required: false
+        type: string
+  workflow_call:
+    inputs:
+      source_repository:
+        required: true
+        type: string
+      source_ref:
+        required: true
+        type: string
+      app_path:
+        required: true
+        type: string
+      install_msi:
+        required: false
+        type: boolean
+        default: false
+      include_sibling_files:
+        required: false
+        type: boolean
+        default: true
+      enable_networking:
+        required: false
+        type: boolean
+        default: false
+      timeout_seconds:
+        required: false
+        type: number
+        default: 900
+      scenario_path:
+        required: false
+        type: string
+    secrets:
+      source_repo_token:
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-app-emulator-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  run-windows-app:
+    # Requires an interactive, unlocked Windows desktop runner with Windows Sandbox enabled.
+    runs-on: [self-hosted, windows, x64, sandbox]
+    timeout-minutes: 45
+    steps:
+      - name: Check out emulator runner
+        uses: actions/checkout@v4
+        with:
+          path: emulator
+          persist-credentials: false
+
+      - name: Check out application source
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.source_repository }}
+          ref: ${{ inputs.source_ref }}
+          token: ${{ secrets.source_repo_token || github.token }}
+          path: source
+          persist-credentials: false
+
+      - name: Verify Windows Sandbox host
+        shell: pwsh
+        working-directory: emulator
+        run: |
+          $report = ./scripts/Test-Host.ps1
+          if (-not $report.SandboxReady) {
+            throw 'This runner is not ready for Windows Sandbox guest execution.'
+          }
+
+      - name: Launch application in the visible Windows Sandbox guest
+        shell: pwsh
+        env:
+          APP_PATH: ${{ inputs.app_path }}
+          INSTALL_MSI: ${{ inputs.install_msi }}
+          INCLUDE_SIBLINGS: ${{ inputs.include_sibling_files }}
+          ENABLE_NETWORKING: ${{ inputs.enable_networking }}
+          TIMEOUT_SECONDS: ${{ inputs.timeout_seconds }}
+          SCENARIO_PATH: ${{ inputs.scenario_path }}
+        run: |
+          $sourceRoot = (Resolve-Path -LiteralPath 'source').Path
+          $candidate = Join-Path $sourceRoot $env:APP_PATH
+          $app = (Resolve-Path -LiteralPath $candidate).Path
+          $prefix = $sourceRoot.TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+          if (-not $app.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
+            throw 'Application path must remain inside the checked-out source repository.'
+          }
+          $extension = [IO.Path]::GetExtension($app).ToLowerInvariant()
+          if ($env:INSTALL_MSI -eq 'true' -and $extension -ne '.msi') {
+            throw 'install_msi=true requires an .msi application artifact.'
+          }
+          if ($env:INSTALL_MSI -ne 'true' -and $extension -ne '.exe') {
+            throw 'An .exe artifact is required unless install_msi=true.'
+          }
+          $runner = Join-Path (Resolve-Path 'emulator').Path 'scripts/Start-WindowsApp.ps1'
+          $arguments = @{
+            Path = $app
+            TimeoutSeconds = [Math]::Max(60, [Math]::Min(1800, [int]$env:TIMEOUT_SECONDS))
+            WaitForResult = $true
+          }
+          if ($env:INSTALL_MSI -eq 'true') { $arguments.Install = $true }
+          if ($env:INCLUDE_SIBLINGS -eq 'true') { $arguments.IncludeSiblingFiles = $true }
+          if ($env:ENABLE_NETWORKING -eq 'true') { $arguments.EnableNetworking = $true }
+          if ($env:SCENARIO_PATH) {
+            $scenarioCandidate = Join-Path $sourceRoot $env:SCENARIO_PATH
+            $scenario = (Resolve-Path -LiteralPath $scenarioCandidate).Path
+            if (-not $scenario.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
+              throw 'UI scenario path must remain inside the checked-out source repository.'
+            }
+            $arguments.ScenarioPath = $scenario
+          }
+          & $runner @arguments
+
+      - name: Upload Windows guest session evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-app-emulator-evidence-${{ github.run_id }}
+          path: emulator/artifacts/sessions/**
+          if-no-files-found: warn
+          retention-days: 14
