@@ -57,9 +57,16 @@ if ($sourceItem.Attributes -band [IO.FileAttributes]::ReparsePoint) {
 }
 Import-Module (Join-Path $PSScriptRoot 'ArtifactManifest.psm1') -Force
 if ($IncludeSiblingFiles) {
-    $sourceManifest = New-ArtifactManifest -Root (Split-Path -Parent $source)
-    Get-ChildItem -LiteralPath (Split-Path -Parent $source) -Force |
-        Copy-Item -Destination $appInputDir -Recurse -Force
+    $sourceDirectory = (Split-Path -Parent $source)
+    $sourceManifest = New-ArtifactManifest -Root $sourceDirectory
+    foreach ($entry in @($sourceManifest.Files)) {
+        $relativePath = ([string]$entry.Path).Replace('/', [IO.Path]::DirectorySeparatorChar)
+        $sourceFile = Join-Path $sourceDirectory $relativePath
+        $destinationFile = Join-Path $appInputDir $relativePath
+        $destinationParent = Split-Path -Parent $destinationFile
+        New-Item -ItemType Directory -Force -Path $destinationParent | Out-Null
+        Copy-Item -LiteralPath $sourceFile -Destination $destinationFile -Force
+    }
     $null = Test-ArtifactManifest -Root $appInputDir -Manifest $sourceManifest
     $appManifest = $sourceManifest
 } else {
