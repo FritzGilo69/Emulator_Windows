@@ -13,16 +13,19 @@ function Get-ArtifactFileHash {
 
 function Test-ArtifactPathExcluded {
     param([Parameter(Mandatory = $true)]$Item)
-
-    $name = [string]$Item.Name
-    $lower = $name.ToLowerInvariant()
+    $lower = ([string]$Item.Name).ToLowerInvariant()
     if ($Item.PSIsContainer) {
-        return $lower -in @('.git', '.svn', '.hg', '.ssh', '.aws', '.azure', '.gnupg', '.kube', '.docker', '.npm', '.config', 'node_modules')
+        $excludedDirectories = @('.git', '.svn', '.hg', '.ssh', '.aws', '.azure', '.gnupg', '.kube', '.docker', '.npm', '.config', 'node_modules', '.env', '.secrets', 'secrets', 'credentials', 'private', 'keys', '.cache')
+        return $excludedDirectories -contains $lower
     }
-    if ($lower -in @('.env', '.npmrc', '.pypirc', 'credentials', 'credentials.json', 'secrets.json', 'token.json', 'id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519', 'known_hosts')) { return $true }
-    if ($lower -match '^\.env\.' -and $lower -ne '.env.example') { return $true }
-    if ($lower -match '(secret|credential|token|api[_-]?key|service-account).*\.(json|ya?ml|toml|txt)') { return $true }
-    if ([IO.Path]::GetExtension($lower) -in @('.pem', '.key', '.pfx', '.p12', '.kdbx', '.jks', '.keystore')) { return $true }
+    $excludedNames = @('.env', '.npmrc', '.pypirc', 'credentials', 'credentials.json', 'secrets.json', 'token.json', 'id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519', 'known_hosts')
+    if ($excludedNames -contains $lower) { return $true }
+    if ($lower.StartsWith('.env.') -and $lower -ne '.env.example') { return $true }
+    $parts = $lower -split '[._-]'
+    if ($parts -contains 'secret' -or $parts -contains 'credential' -or $parts -contains 'credentials' -or $parts -contains 'token' -or $lower.Contains('api-key') -or $lower.Contains('api_key') -or $lower.Contains('service-account')) { return $true }
+    $extension = [IO.Path]::GetExtension($lower)
+    $excludedExtensions = @('.pem', '.key', '.pfx', '.p12', '.kdbx', '.jks', '.keystore')
+    if ($excludedExtensions -contains $extension) { return $true }
     return $false
 }
 
