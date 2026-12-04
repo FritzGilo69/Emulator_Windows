@@ -16,7 +16,8 @@ function Test-ArtifactPathExcluded {
     $lower = ([string]$Item.Name).ToLowerInvariant()
     if ($Item.PSIsContainer) {
         $excludedDirectories = @('.git', '.svn', '.hg', '.ssh', '.aws', '.azure', '.gnupg', '.kube', '.docker', '.npm', '.config', 'node_modules', '.env', '.secrets', 'secrets', 'credentials', 'private', 'keys', '.cache')
-        return $excludedDirectories -contains $lower
+        if ($excludedDirectories -contains $lower) { return $true }
+        return $false
     }
     $excludedNames = @('.env', '.npmrc', '.pypirc', 'credentials', 'credentials.json', 'secrets.json', 'token.json', 'id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519', 'known_hosts')
     if ($excludedNames -contains $lower) { return $true }
