@@ -128,10 +128,18 @@ $wsbPath = Join-Path $sessionRoot 'session.wsb'
 Set-Content -LiteralPath $wsbPath -Value $wsb -Encoding UTF8
 
 if ($EnableNetworking) { Write-Warning 'Guest networking is enabled. Only use this for trusted apps and test endpoints.' }
+$windowsSandboxPath = Join-Path $env:WINDIR 'System32\WindowsSandbox.exe'
+if (-not (Test-Path -LiteralPath $windowsSandboxPath -PathType Leaf)) {
+    throw "Windows Sandbox executable was not found: $windowsSandboxPath. Enable the Windows Sandbox feature and reboot."
+}
+# Invoke the Sandbox host explicitly instead of relying on the .wsb file association.
+# This makes the native guest desktop launch deterministic on supported Windows hosts.
 Write-Host "Starting Windows Sandbox session: $sessionId" -ForegroundColor Cyan
 Write-Host "Artifacts: $sessionRoot"
-Start-Process -FilePath $wsbPath | Out-Null
-Write-Host 'The guest desktop is now opening. The app runs inside the visible disposable Windows guest.'
+Write-Host "Sandbox configuration: $wsbPath"
+$sandboxProcess = Start-Process -FilePath $windowsSandboxPath -ArgumentList ('"{0}"' -f $wsbPath) -WorkingDirectory $repoRoot -PassThru -ErrorAction Stop
+Write-Host ("Windows Sandbox desktop launch requested (host PID {0})." -f $sandboxProcess.Id) -ForegroundColor Green
+Write-Host 'The native Windows Sandbox desktop should now be visible. The guest runner stages and launches the EXE inside that desktop.'
 Write-Host "Session output: $outputDir"
 
 if ($WaitForResult) {
