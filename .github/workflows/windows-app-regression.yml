@@ -1,8 +1,14 @@
 name: Windows EXE and MSI Emulator Regression
+run-name: Windows Sandbox test ${{ inputs.request_id || github.run_id }}
 
 on:
   workflow_dispatch:
     inputs:
+      request_id:
+        description: Unique caller correlation ID
+        required: false
+        type: string
+        default: manual
       source_repository:
         description: GitHub owner/repository containing the application
         required: true
@@ -42,6 +48,10 @@ on:
         type: string
   workflow_call:
     inputs:
+      request_id:
+        required: false
+        type: string
+        default: reusable
       source_repository:
         required: true
         type: string
