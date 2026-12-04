@@ -9,6 +9,8 @@ $feature = Get-WindowsOptionalFeature -Online -FeatureName Containers-Disposable
 $edition = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').EditionID
 $firmwareVirtualization = [bool]$cpu.VirtualizationFirmwareEnabled
 $hypervisorRunning = [bool]$cs.HypervisorPresent
+$windowsSandboxExecutable = Join-Path $env:WINDIR 'System32\WindowsSandbox.exe'
+$sandboxExecutablePresent = Test-Path -LiteralPath $windowsSandboxExecutable -PathType Leaf
 
 $editionSupported = $edition -match 'Professional|Enterprise|Education'
 $sandboxEnabled = $feature -and $feature.State -eq 'Enabled'
@@ -22,8 +24,10 @@ $report = [pscustomobject]@{
     FirmwareVirtualizationEnabled = $firmwareVirtualization
     HypervisorPresent = $hypervisorRunning
     WindowsSandboxFeatureState = if ($feature) { [string]$feature.State } else { 'Unavailable' }
+    WindowsSandboxExecutablePath = $windowsSandboxExecutable
+    WindowsSandboxExecutablePresent = $sandboxExecutablePresent
     EditionSupported = $editionSupported
-    SandboxReady = ($editionSupported -and $sandboxEnabled -and $firmwareVirtualization -and $hypervisorRunning)
+    SandboxReady = ($editionSupported -and $sandboxEnabled -and $firmwareVirtualization -and $hypervisorRunning -and $sandboxExecutablePresent)
     CheckedAtUtc = (Get-Date).ToUniversalTime().ToString('o')
 }
 
@@ -39,4 +43,7 @@ if (-not $firmwareVirtualization) {
 }
 if (-not $hypervisorRunning) {
     Write-Warning 'The hypervisor is not currently detected. Check Windows hypervisor settings and hypervisorlaunchtype.'
+}
+if (-not $sandboxExecutablePresent) {
+    Write-Warning "WindowsSandbox.exe was not found at '$windowsSandboxExecutable'. The Windows Sandbox host executable is unavailable."
 }
