@@ -16,6 +16,7 @@ $processId = $null
 $trackedProcessIds = @()
 $launchProcessExitedAtUtc = $null
 $shutdownAction = 'not-requested'
+$windowActivation = $null
 $started = Get-Date
 $config = $null
 $scenarioResult = $null
@@ -278,6 +279,57 @@ function Request-TrackedProcessShutdown([int[]]$Ids) {
     }
 }
 
+function Set-TrackedApplicationWindowForeground([int[]]$Ids, [int]$TimeoutSeconds = 12) {
+    if (-not ('EmulatorWindowsForeground' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class EmulatorWindowsForeground {
+    [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+}
+'@ -ErrorAction Stop
+    }
+
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    do {
+        $currentIds = @(Get-ProcessTreeIds -RootIds @($processId) -KnownIds $script:trackedProcessIds)
+        foreach ($id in @($currentIds | Select-Object -Unique)) {
+            try {
+                $candidate = Get-Process -Id ([int]$id) -ErrorAction Stop
+                $handle = $candidate.MainWindowHandle
+                if ($handle -eq [IntPtr]::Zero) { continue }
+                [void][EmulatorWindowsForeground]::ShowWindowAsync($handle, 9)
+                $activationRequested = [EmulatorWindowsForeground]::SetForegroundWindow($handle)
+                Start-Sleep -Milliseconds 150
+                $isForeground = ([EmulatorWindowsForeground]::GetForegroundWindow() -eq $handle)
+                return [pscustomobject]@{
+                    Found = $true
+                    ProcessId = [int]$id
+                    WindowTitle = [string]$candidate.MainWindowTitle
+                    WindowHandle = $handle.ToInt64()
+                    Foreground = [bool]$isForeground
+                    ActivationRequested = [bool]$activationRequested
+                }
+            } catch {
+                Write-Verbose ("Could not activate application window for PID " + $id + ": " + $_.Exception.Message)
+            }
+        }
+        if ((Get-Date) -ge $deadline) { break }
+        Start-Sleep -Milliseconds 250
+    } while ((Get-Date) -lt $deadline)
+
+    return [pscustomobject]@{
+        Found = $false
+        ProcessId = $null
+        WindowTitle = $null
+        WindowHandle = 0
+        Foreground = $false
+        ActivationRequested = $false
+    }
+}
+
 function Stop-TrackedProcessTree([int[]]$Ids) {
     $uniqueIds = @($Ids | Select-Object -Unique)
     $parentById = @{}
@@ -368,6 +420,12 @@ try {
     $startupRemaining = ($sessionDeadline - (Get-Date)).TotalSeconds
     if ($startupRemaining -gt 0) { Start-Sleep -Milliseconds ([int][Math]::Min(3000, $startupRemaining * 1000)) }
     $trackedProcessIds = Get-ProcessTreeIds -RootIds @([int]$process.Id) -KnownIds $trackedProcessIds
+    $windowActivation = Set-TrackedApplicationWindowForeground -Ids $trackedProcessIds -TimeoutSeconds 12
+    if ($windowActivation.Found) {
+        Write-Host ("Application window found: '{0}' (PID {1}); foreground={2}." -f $windowActivation.WindowTitle, $windowActivation.ProcessId, $windowActivation.Foreground)
+    } else {
+        Write-Warning 'The launched process has not exposed a visible top-level window yet. The session will continue so delayed UI startup can still be observed.'
+    }
     $launchScreenshot = Save-DesktopScreenshot '01-after-launch'
     $launchUiSnapshot = Save-UiAutomationSnapshot 'ui-01-after-launch'
 
@@ -533,6 +591,12 @@ try {
         Status = $status
         ExitCode = $exitCode
         ProcessId = $processId
+        AppWindowFound = if ($windowActivation) { [bool]$windowActivation.Found } else { $false }
+        AppWindowProcessId = if ($windowActivation) { $windowActivation.ProcessId } else { $null }
+        AppWindowTitle = if ($windowActivation) { $windowActivation.WindowTitle } else { $null }
+        AppWindowHandle = if ($windowActivation) { $windowActivation.WindowHandle } else { 0 }
+        AppWindowForeground = if ($windowActivation) { [bool]$windowActivation.Foreground } else { $false }
+        AppWindowActivationRequested = if ($windowActivation) { [bool]$windowActivation.ActivationRequested } else { $false }
         TrackedProcessIds = @($trackedProcessIds)
         TrackedProcessIdentities = @($script:trackedProcessStartTicks.GetEnumerator() | ForEach-Object { [pscustomobject]@{ ProcessId = [int]$_.Key; StartTimeUtcTicks = [long]$_.Value } })
         LaunchProcessExitedAtUtc = $launchProcessExitedAtUtc
