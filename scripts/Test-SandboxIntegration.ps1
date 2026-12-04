@@ -136,6 +136,12 @@ if ($result.Status -ne 'completed' -or $result.ExitCode -ne 0) {
 if (-not [bool]$result.AppManifestVerified -or [int]$result.AppManifestFileCount -lt 1 -or [long]$result.AppManifestTotalBytes -lt 1) {
     throw 'Guest did not verify the staged application manifest and copied payload.'
 }
+if (-not [bool]$result.AppWindowFound -or [long]$result.AppWindowHandle -eq 0) {
+    throw "The EXE process did not expose a visible top-level application window in the Sandbox desktop (title='$($result.AppWindowTitle)', pid='$($result.AppWindowProcessId)')."
+}
+if ($result.AppWindowTitle -notlike '*Emulator Windows Sandbox Integration Fixture*') {
+    throw "The visible Sandbox window title did not match the launched EXE: '$($result.AppWindowTitle)'."
+}
 if ($result.UiScenarioStatus -ne 'passed' -or [int]$result.UiScenarioFailed -ne 0 -or [int]$result.UiScenarioPassed -ne 5) {
     throw "UI Automation scenario did not pass all five expected steps (status=$($result.UiScenarioStatus), passed=$($result.UiScenarioPassed), failed=$($result.UiScenarioFailed))."
 }
@@ -180,6 +186,9 @@ if (-not $result.Screenshots -or @($result.Screenshots).Count -lt 1) {
     AppManifestVerified = $result.AppManifestVerified
     AppManifestFileCount = $result.AppManifestFileCount
     AppManifestTotalBytes = $result.AppManifestTotalBytes
+    AppWindowFound = $result.AppWindowFound
+    AppWindowTitle = $result.AppWindowTitle
+    AppWindowForeground = $result.AppWindowForeground
     UiScenarioStatus = $result.UiScenarioStatus
     UiScenarioPassed = $result.UiScenarioPassed
     UiScenarioFailed = $result.UiScenarioFailed
