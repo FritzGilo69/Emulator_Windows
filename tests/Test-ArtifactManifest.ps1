@@ -20,6 +20,12 @@ $exe = Join-Path $appRoot 'Sample.exe'
 $dll = Join-Path $nested 'runtime.dll'
 [IO.File]::WriteAllBytes($exe, [byte[]](0, 1, 2, 3, 255))
 [IO.File]::WriteAllText($dll, 'runtime dependency')
+New-Item -ItemType Directory -Path (Join-Path $appRoot '.git'), (Join-Path $appRoot '.ssh') -Force | Out-Null
+[IO.File]::WriteAllText((Join-Path $appRoot '.env'), 'API_KEY=must-not-be-staged')
+[IO.File]::WriteAllText((Join-Path $appRoot '.git\config'), 'credential.helper=store')
+[IO.File]::WriteAllText((Join-Path $appRoot '.ssh\id_ed25519'), 'private-key')
+[IO.File]::WriteAllText((Join-Path $appRoot 'api-token.json'), '{"token":"must-not-be-staged"}')
+[IO.File]::WriteAllText((Join-Path $appRoot 'private.pem'), 'private-key-material')
 
 try {
     $manifest = New-ArtifactManifest -Root $appRoot
@@ -28,6 +34,11 @@ try {
     }
     if (@($manifest.Files | Where-Object Path -eq 'resources/runtime.dll').Count -ne 1) {
         throw 'Nested dependency was not included in the manifest.'
+    }
+    foreach ($excludedPath in @('.env', '.git/config', '.ssh/id_ed25519', 'api-token.json', 'private.pem')) {
+        if (@($manifest.Files | Where-Object Path -eq $excludedPath).Count -ne 0) {
+            throw "Sensitive source file was included in the emulator manifest: $excludedPath"
+        }
     }
     if (-not (Test-ArtifactManifest -Root $appRoot -Manifest $manifest)) {
         throw 'A matching application manifest did not validate.'
@@ -68,10 +79,15 @@ try {
     $guestPath = Join-Path $PSScriptRoot '..\scripts\guest\Run-App.ps1'
     $launcher = Get-Content -LiteralPath $launcherPath -Raw
     $guest = Get-Content -LiteralPath $guestPath -Raw
+    if ($launcher.Contains('Get-ChildItem -LiteralPath (Split-Path -Parent $source) -Force')) {
+        throw 'Host launcher must not copy the entire sibling directory without the filtered manifest.'
+    }
     foreach ($required in @(
         'Import-Module (Join-Path $PSScriptRoot ''ArtifactManifest.psm1'') -Force',
         "app-manifest.json",
-        'Test-ArtifactManifest -Root $appInputDir'
+        'Test-ArtifactManifest -Root $appInputDir',
+        'foreach ($entry in @($sourceManifest.Files))',
+        'Copy-Item -LiteralPath $sourceFile -Destination $destinationFile -Force'
     )) {
         if (-not $launcher.Contains($required)) { throw "Host launcher does not enforce staging integrity: $required" }
     }
