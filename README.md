@@ -162,3 +162,32 @@ The design takes inspiration from:
 - [agent-vm](https://github.com/klang-ai/agent-vm) — Windows guest lifecycle and UI automation patterns.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for backend trade-offs, [docs/UPSTREAM-RESEARCH.md](docs/UPSTREAM-RESEARCH.md) for the GitHub project review, and [docs/TESTING.md](docs/TESTING.md) for the validation plan.
+
+
+## Run an EXE or MSI from another GitHub repository
+
+The **Windows EXE and MSI Emulator Regression** workflow can check out an application repository and run its artifact inside the visible Windows Sandbox guest. It requires a self-hosted runner labeled `self-hosted, windows, x64, sandbox` with an unlocked interactive desktop, Windows Sandbox enabled, and firmware virtualization active.
+
+Use **Actions → Windows EXE and MSI Emulator Regression → Run workflow** and provide the application repository, branch/tag/commit, and artifact path relative to that repository. Choose MSI installation only for an `.msi`; otherwise provide an `.exe`. Sibling files are staged by default so applications can load adjacent DLLs and configuration files. Networking remains disabled unless explicitly enabled. An optional validated UI Automation scenario can drive controls and assert visible text. Guest session results, screenshots, logs, UI snapshots, and application events are uploaded as workflow artifacts.
+
+For a private application repository, configure the emulator repository secret `SOURCE_REPO_TOKEN` with read-only access, or pass the reusable workflow secret `source_repo_token`. Never put tokens in workflow inputs.
+
+A caller repository can invoke the reusable workflow:
+
+```yaml
+jobs:
+  windows-emulator:
+    uses: FritzGilo69/Emulator_Windows/.github/workflows/windows-app-regression.yml@main
+    with:
+      source_repository: ${{ github.repository }}
+      source_ref: ${{ github.sha }}
+      app_path: build/MyApplication.exe
+      install_msi: false
+      include_sibling_files: true
+      enable_networking: false
+      timeout_seconds: 900
+    secrets:
+      source_repo_token: ${{ secrets.REPOSITORY_READ_TOKEN }}
+```
+
+This workflow does not emulate Windows APIs in a browser: it runs the real executable in a disposable Windows guest. It cannot run until an eligible interactive Windows Sandbox runner is online.
