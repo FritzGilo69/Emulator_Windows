@@ -31,7 +31,10 @@ jobs:
       - name: Parse PowerShell scripts
         shell: pwsh
         run: |
-          $files = Get-ChildItem scripts -Filter *.ps1 -Recurse
+          $files = @(
+            Get-ChildItem scripts -File -Recurse | Where-Object { $_.Extension -in @('.ps1', '.psm1') }
+            Get-Item tests/Test-ArtifactManifest.ps1
+          )
           foreach ($file in $files) {
             $tokens = $null
             $errors = $null
