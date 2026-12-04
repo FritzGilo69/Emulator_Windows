@@ -48,6 +48,7 @@ function New-ArtifactManifest {
             if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
                 throw "Reparse points are not allowed in staged application content: $($item.FullName)"
             }
+            if (Test-ArtifactPathExcluded -Item $item) { continue }
             $fullPath = [IO.Path]::GetFullPath($item.FullName)
             if (-not $fullPath.StartsWith($rootPath + $separator, [StringComparison]::OrdinalIgnoreCase)) {
                 throw "Application file escaped its staging root: $fullPath"
