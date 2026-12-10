@@ -98,13 +98,13 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Check out emulator runner
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: emulator
           persist-credentials: false
 
       - name: Check out application source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ${{ inputs.source_repository }}
           ref: ${{ inputs.source_ref }}
