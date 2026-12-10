@@ -166,7 +166,7 @@ jobs:
 
       - name: Upload Windows guest session evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: windows-app-emulator-evidence-${{ github.run_id }}
           path: emulator/artifacts/sessions/**
